@@ -1,3 +1,4 @@
+// Kiểm tra bố cục và khả năng hiển thị của các hộp thoại.
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'

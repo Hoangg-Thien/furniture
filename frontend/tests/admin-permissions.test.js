@@ -1,3 +1,4 @@
+// Kiểm tra menu và các thao tác theo vai trò quản trị.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { allowedAdminModules, canAccessModule, defaultAdminModule, canManageProducts, canEditProductContent, canProcessOrders } from '../src/lib/adminPermissions.js'

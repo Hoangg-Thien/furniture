@@ -28,6 +28,7 @@ import furniture.model.admin.invoice.InvoiceSummaryDto;
 import furniture.model.admin.promotion.VoucherDto;
 import jakarta.annotation.PostConstruct;
 
+// SQL hóa đơn, đơn đủ điều kiện xuất và dữ liệu chứng từ.
 @Repository
 public class AdminInvoiceRepository {
 
@@ -38,6 +39,7 @@ public class AdminInvoiceRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Bảo đảm bảng và cấu trúc hỗ trợ hóa đơn sẵn sàng khi khởi động.
     @PostConstruct
     public void ensureInvoicesTableAndSeed() {
         try {
@@ -83,6 +85,7 @@ public class AdminInvoiceRepository {
         }
     }
 
+    // Kiểm tra đơn đã có hóa đơn trước khi lập mới.
     public boolean existsByOrderId(Long orderId) {
         if (orderId == null) return false;
         Integer count = jdbcTemplate.queryForObject(
@@ -93,6 +96,7 @@ public class AdminInvoiceRepository {
         return count != null && count > 0;
     }
 
+    // Tra ID hóa đơn theo ID đơn để đối soát.
     public Optional<Long> findInvoiceIdByOrderId(Long orderId) {
         if (orderId == null) return Optional.empty();
         List<Long> list = jdbcTemplate.query(
@@ -103,6 +107,7 @@ public class AdminInvoiceRepository {
         return list.isEmpty() ? Optional.empty() : Optional.of(list.get(0));
     }
 
+    // Lọc và phân trang bảng hóa đơn cho giao diện quản trị.
     public PageResponse<InvoiceSummaryDto> findInvoices(
             String search,
             String paymentMethod,
@@ -206,6 +211,7 @@ public class AdminInvoiceRepository {
         return new PageResponse<>(content, page, limit, total, totalPages);
     }
 
+    // Đọc hóa đơn cùng dữ liệu liên quan để hiển thị hoặc in.
     public InvoiceDetailDto findDetailById(Long id) {
         String sql = """
                 SELECT i.id, i.invoice_code, i.order_id, i.customer_id,
@@ -289,6 +295,7 @@ public class AdminInvoiceRepository {
         );
     }
 
+    // Lấy giá và số lượng từng sản phẩm của đơn gắn với hóa đơn.
     public List<InvoiceItemDto> findItemsByOrderId(Long orderId) {
         String sql = """
                 SELECT oi.product_id, p.name AS product_name, p.image_url,
@@ -311,6 +318,7 @@ public class AdminInvoiceRepository {
         ), orderId);
     }
 
+    // Ghi số tiền, trạng thái thanh toán và định danh của chứng từ.
     public Long insertInvoice(
             String invoiceCode,
             Long orderId,
@@ -359,6 +367,7 @@ public class AdminInvoiceRepository {
         return extractId(keyHolder);
     }
 
+    // Tổng hợp số liệu hiển thị nhanh trên trang hóa đơn.
     public InvoiceStatusCountDto countStats() {
         String sql = """
                 SELECT
@@ -385,6 +394,7 @@ public class AdminInvoiceRepository {
         ));
     }
 
+    // Trả các đơn đã hoàn tất và chưa có hóa đơn.
     public List<EligibleOrderDto> findEligibleOrders() {
         String sql = """
                 SELECT o.id,
@@ -417,11 +427,13 @@ public class AdminInvoiceRepository {
         });
     }
 
+    // Đối chiếu hạng khách với hạng yêu cầu của voucher.
     public boolean matchesVoucherTier(Long customerId, String tier) {
         return jdbcTemplate.queryForObject("SELECT COALESCE(SUM(total_amount), 0) AS spent FROM public.orders WHERE customer_id = ? AND status = 'COMPLETED'",
                 (rs, row) -> tier.equals(CustomerTier.forSpend(rs.getBigDecimal("spent")).name()), customerId);
     }
 
+    // Đọc cấu hình voucher cho các kiểm tra liên quan đến chứng từ.
     public Optional<VoucherDto> findVoucherByCode(String code) {
         if (code == null || code.trim().isEmpty()) return Optional.empty();
         String sql = """
@@ -459,6 +471,7 @@ public class AdminInvoiceRepository {
         return list.isEmpty() ? Optional.empty() : Optional.of(list.get(0));
     }
 
+    // Ghi tăng bộ đếm sử dụng voucher theo ID.
     public void incrementVoucherUsedQuantity(Long voucherId) {
         if (voucherId != null) {
             jdbcTemplate.update(
@@ -468,6 +481,7 @@ public class AdminInvoiceRepository {
         }
     }
 
+    // Lấy ID được DB sinh sau câu INSERT qua KeyHolder.
     private Long extractId(KeyHolder keyHolder) {
         Map<String, Object> keys = keyHolder.getKeys();
         if (keys != null) {

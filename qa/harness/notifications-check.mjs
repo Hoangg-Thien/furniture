@@ -1,3 +1,4 @@
+// Kiểm tra chuông, điều hướng và dấu đã đọc ở giao diện.
 import { mockAdminSession } from './admin-auth.mjs'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'

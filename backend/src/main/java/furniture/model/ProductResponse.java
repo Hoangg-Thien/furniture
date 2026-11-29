@@ -2,6 +2,7 @@ package furniture.model;
 
 import java.math.BigDecimal;
 
+// Cấu trúc một sản phẩm trong API danh sách cửa hàng.
 public record ProductResponse(
         Long id,
         String name,

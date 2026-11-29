@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 
 import jakarta.annotation.PostConstruct;
 
+// SQL kiểm tra hiệu lực mã và tính tiến độ hạng thành viên.
 @Repository
 public class VoucherRepository {
 
@@ -24,6 +25,7 @@ public class VoucherRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Kiểm tra các mã mẫu và bổ sung những mã chưa có khi backend khởi động.
     @PostConstruct
     public void initDefaultVouchers() {
         try {
@@ -65,6 +67,7 @@ public class VoucherRepository {
         }
     }
 
+    // Lấy voucher thỏa điều kiện hiệu lực và còn lượt.
     public List<Map<String, Object>> findActiveVouchers() {
         String sql = """
                 SELECT v.id, v.code, v.voucher_type, v.product_id, v.customer_tier, v.discount_percent, v.minimum_amount, v.maximum_discount,
@@ -87,6 +90,7 @@ public class VoucherRepository {
         return jdbcTemplate.queryForList(sql);
     }
 
+    // Đọc danh sách mã và chương trình cho luồng quản trị voucher.
     public List<Map<String, Object>> findAllVouchersForAdmin() {
         String sql = """
                 SELECT v.id, v.code, v.voucher_type, v.product_id, v.customer_tier, v.discount_percent, v.minimum_amount, v.maximum_discount,
@@ -111,6 +115,7 @@ public class VoucherRepository {
         return jdbcTemplate.queryForList(sql);
     }
 
+    // Cập nhật chương trình liên kết khi duyệt voucher.
     public int approveProgramByVoucherId(Long voucherId) {
         return jdbcTemplate.update("""
                 UPDATE public.promotion_programs
@@ -119,6 +124,7 @@ public class VoucherRepository {
                 """, voucherId);
     }
 
+    // Đổi trạng thái của voucher sau khi được duyệt.
     public int approveVoucher(Long voucherId) {
         return jdbcTemplate.update("""
                 UPDATE public.vouchers
@@ -127,6 +133,7 @@ public class VoucherRepository {
                 """, voucherId);
     }
 
+    // Cập nhật chương trình liên kết khi từ chối voucher.
     public int rejectProgramByVoucherId(Long voucherId) {
         return jdbcTemplate.update("""
                 UPDATE public.promotion_programs
@@ -135,6 +142,7 @@ public class VoucherRepository {
                 """, voucherId);
     }
 
+    // Đổi trạng thái của voucher sau khi bị từ chối.
     public int rejectVoucher(Long voucherId) {
         return jdbcTemplate.update("""
                 UPDATE public.vouchers
@@ -143,12 +151,14 @@ public class VoucherRepository {
                 """, voucherId);
     }
 
+    // Đếm bản ghi có cùng mã để kiểm tra trùng.
     public int countByCode(String code) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.vouchers WHERE UPPER(code) = UPPER(?)", Integer.class, code);
         return count != null ? count : 0;
     }
 
+    // Tạo bản ghi chương trình cần gắn với voucher.
     public Long insertProgram(String name, String description, String startDate, String endDate, String status) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -168,6 +178,7 @@ public class VoucherRepository {
         return num != null ? num.longValue() : null;
     }
 
+    // Lưu mã voucher và các điều kiện áp dụng.
     public void insertVoucher(Long progId, String code, BigDecimal discountPercent, BigDecimal minAmt,
                               BigDecimal maxDisc, int quantity, String startDate, String endDate, String customerTier) {
         jdbcTemplate.update(
@@ -176,6 +187,7 @@ public class VoucherRepository {
                 progId, code, discountPercent, minAmt, maxDisc, quantity, startDate, endDate, customerTier);
     }
 
+    // Đọc mã và thông tin chương trình cùng lúc để xác thực.
     public List<Map<String, Object>> findVoucherWithProgramByCode(String code) {
         String sql = """
                 SELECT v.id, v.code, v.voucher_type, v.product_id, v.customer_tier, v.discount_percent, v.minimum_amount, v.maximum_discount,
@@ -190,21 +202,25 @@ public class VoucherRepository {
                 """;
         return jdbcTemplate.queryForList(sql, code.trim());
     }
+    // Lấy giá bán DB dùng khi tính ưu đãi cho một sản phẩm.
     public BigDecimal findProductPrice(Long productId) {
         var prices = jdbcTemplate.queryForList("SELECT selling_price FROM public.products WHERE id = ? AND is_active = TRUE", BigDecimal.class, productId);
         if (prices.isEmpty()) throw new IllegalArgumentException("Sản phẩm không tồn tại hoặc đã ngừng bán");
         return prices.get(0);
     }
 
+    // Kiểm tra hạng khách có đạt VIP_DIAMOND.
     public boolean isVipCustomer(Long customerId) {
         return "VIP_DIAMOND".equals(findCustomerTier(customerId));
     }
 
+    // Lấy hạng từ tiến độ mua hàng của khách.
     public String findCustomerTier(Long customerId) {
         if (customerId == null) return "NEW";
         return findCustomerTierProgress(customerId).tier();
     }
 
+    // Tính mốc hạng từ tổng tiền và số đơn COMPLETED.
     public CustomerTierProgress findCustomerTierProgress(long customerId) {
         return jdbcTemplate.queryForObject("SELECT COALESCE(SUM(total_amount), 0) AS spent, COUNT(*) AS completed FROM public.orders WHERE customer_id = ? AND status = 'COMPLETED'",
                 (rs, row) -> {

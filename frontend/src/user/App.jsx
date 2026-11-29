@@ -45,10 +45,12 @@ import NotFoundPage from './components/NotFoundPage'
 import ProductDetails from './components/ProductDetails'
 import './App.css'
 
+// Định dạng tiền theo kiểu hiển thị tiếng Việt.
 const formatPrice = (price) => `${new Intl.NumberFormat('vi-VN').format(price)}₫`
 const AdminLayout = lazy(() => import('../admin/AdminLayout'))
 const AdminLoginPage = lazy(() => import('../admin/AdminLoginPage'))
 
+// Nối các màn cửa hàng, giỏ, checkout, lịch sử và khu quản trị qua trạng thái chung.
 function App() {
   // Hệ thống định tuyến:
   // - '/orders' => lịch sử đơn hàng; '/', '/checkout', '/order-success' => cửa hàng và đặt hàng
@@ -73,6 +75,7 @@ function App() {
   const activeRoute = useRef(currentRoute)
   const productReturn = useRef(null)
 
+  // Ghi ngữ cảnh mở liên hệ để khách có thể quay lại sản phẩm khi cần.
   function openContact(event, fromStockWarning = false) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
@@ -88,6 +91,7 @@ function App() {
     setCurrentRoute('contact')
   }
 
+  // Đưa mã sản phẩm lên URL và ghi vị trí cuộn của danh sách.
   function openProduct(productId) {
     const history = window.history
     const path = `/products/${productId}`
@@ -97,6 +101,7 @@ function App() {
     setCurrentRoute(path)
   }
 
+  // Trả khách về danh sách và giữ vị trí trước khi mở chi tiết.
   function backFromProduct() {
     if (window.history.state?.fromProductList) {
       window.history.back()
@@ -107,6 +112,7 @@ function App() {
     setCurrentRoute('store')
   }
 
+  // Mở lại cửa hàng từ quản trị trong phạm vi phiên hiện tại.
   function handleBackToStore() {
     if (currentRoute === 'admin' && (adminUser?.role === 'ADMIN' || adminUser?.role === 'STAFF')) {
       try { sessionStorage.setItem('furniture_store_preview', 'true') } catch { /* Keep preview in memory if storage is blocked. */ }
@@ -117,6 +123,7 @@ function App() {
   }
 
   useEffect(() => {
+    // Đồng bộ giao diện khi người dùng bấm Back hoặc Forward của trình duyệt.
     function handleLocationChange(event) {
       const route = getCurrentRoute()
       setDetailReturnScroll(activeRoute.current === 'contact' && route.startsWith('/products/') ? event.state?.contactReturnScrollY : null)
@@ -185,6 +192,7 @@ function App() {
   const [appliedPriceRange, setAppliedPriceRange] = useState({ min: null, max: null })
   const [sortOrder, setSortOrder] = useState('DEFAULT')
 
+  // Áp dụng khoảng giá có sẵn cho danh sách sản phẩm.
   function handleSelectPricePreset(preset) {
     setPricePreset(preset.id)
     setAppliedPriceRange({ min: preset.min, max: preset.max, minExclusive: preset.minExclusive ?? false })
@@ -194,6 +202,7 @@ function App() {
     }
   }
 
+  // Xác thực và áp dụng hai đầu mút của khoảng giá khách nhập.
   function handleApplyCustomPrice(e) {
     if (e) e.preventDefault()
     const minVal = customMin === '' ? null : Number(customMin)
@@ -212,6 +221,7 @@ function App() {
     setAppliedPriceRange({ min: minVal, max: maxVal })
   }
 
+  // Bỏ bộ lọc giá và đưa ô nhập về trạng thái mặc định.
   function handleResetPriceFilter() {
     setPricePreset('ALL')
     setCustomMin('')
@@ -222,6 +232,7 @@ function App() {
   const [searchTerm, setSearchTerm] = useState('')
   const [customerUser, setCustomerUser] = useState(getCurrentUser)
   const cartKey = cartStorageKey(customerUser?.customerId)
+  // Khôi phục giỏ theo khách trước khi render trang đầu.
   const [initialCart] = useState(() => readCart(cartKey))
   const [cart, setCart] = useState(initialCart.items)
   const syncedCart = useRef(null)
@@ -267,6 +278,7 @@ function App() {
   const [cartToast, setCartToast] = useState(null)
   const [activeSection, setActiveSection] = useState('home')
 
+  // Đổi phiên khách và khôi phục đúng giỏ khi mã khách thay đổi.
   const setCurrentUser = useCallback(user => {
     const nextCartKey = cartStorageKey(user?.customerId)
     if (nextCartKey !== cartKey) {
@@ -294,6 +306,7 @@ function App() {
   }, [cartKey])
 
   useEffect(() => {
+    // Dọn phiên khách đã hết hạn và mở lại hộp đăng nhập.
     const expireSession = () => { logoutUser(); setCurrentUser(null); setAuthOpen(true) }
     window.addEventListener('customer-session-expired', expireSession)
     return () => window.removeEventListener('customer-session-expired', expireSession)
@@ -306,6 +319,7 @@ function App() {
 
   useEffect(() => {
     if (!customerUser?.customerId) return
+    // Chuyển sang giỏ tương ứng khi định danh khách thay đổi.
     const syncCart = event => {
       if (event.storageArea === localStorage && (event.key === cartKey || event.key === null)) {
         const { items, expiresAt } = readCart(cartKey)
@@ -320,6 +334,7 @@ function App() {
 
   useEffect(() => {
     if (Object.keys(cart).length === 0) return
+    // Xóa giỏ hết hạn và cập nhật trạng thái để thông báo cho khách.
     const expire = () => {
       if (Date.now() < cartExpiresAt) return
       setCart({})
@@ -337,6 +352,7 @@ function App() {
     }
   }, [cart, cartExpiresAt])
 
+  // Điều hướng tới một vùng trên trang cửa hàng.
   function scrollToSection(sectionId) {
     if (currentRoute !== 'store') {
       productReturn.current = { sectionId }
@@ -366,6 +382,7 @@ function App() {
   // Tự động phát hiện section đang hiển thị trên màn hình khi cuộn trang
   useEffect(() => {
     let ticking = false
+    // Đồng bộ mục điều hướng được chọn theo vị trí cuộn thực tế.
     function handleScroll() {
       if (!ticking) {
         window.requestAnimationFrame(() => {
@@ -391,6 +408,7 @@ function App() {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
+  // Dọn phiên khách và trạng thái giao diện gắn với tài khoản đã đăng xuất.
   function handleLogout() {
     if (isCheckoutPath(window.location.pathname) || window.location.pathname === '/order-success') window.history.replaceState({}, '', '/')
     logoutUser()
@@ -404,6 +422,7 @@ function App() {
     window.setTimeout(() => setNotice(''), 3000)
   }
 
+  // Đồng bộ hồ sơ vừa cập nhật với dữ liệu phiên dùng trên giao diện.
   function handleUserUpdate(updatedUser) {
     setCurrentUser(updatedUser)
   }
@@ -411,6 +430,7 @@ function App() {
   // Đóng user-menu khi click ra ngoài
   useEffect(() => {
     if (!userMenuOpen) return
+    // Đóng menu tài khoản khi khách bấm ra ngoài menu.
     function handleOutside(e) {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
         setUserMenuOpen(false)
@@ -424,6 +444,7 @@ function App() {
     let cancelled = false
     let requestVersion = 0
 
+    // Lấy lại danh sách sản phẩm và tồn từ API để giỏ dùng dữ liệu mới.
     function refreshProducts() {
       const version = ++requestVersion
       loadProducts().then(({ products: loadedProducts, error }) => {
@@ -438,6 +459,7 @@ function App() {
     refreshProducts()
     window.addEventListener('focus', refreshProducts)
     window.addEventListener('online', refreshProducts)
+    // Tải lại tồn khi khách quay về tab cửa hàng hoặc cửa sổ có tiêu điểm.
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') refreshProducts()
     }
@@ -459,6 +481,7 @@ function App() {
 
   useEffect(() => {
     let orderRequest
+    // Đọc URL checkout hoặc kết quả đơn rồi khôi phục đúng màn và dữ liệu tương ứng.
     async function restoreOrderFromUrl() {
       orderRequest?.abort()
       if (storeReadOnly) return
@@ -476,6 +499,7 @@ function App() {
       if (window.location.pathname.includes('/order-success')) {
         const urlParams = new URLSearchParams(window.location.search)
         const orderIdParam = urlParams.get('id')
+        // Chuyển token từ fragment sang request đọc đơn qua hàm fetchOrderById.
         const guestToken = new URLSearchParams(window.location.hash.slice(1)).get('token')
         setOrderOpen(false)
         setCompletedOrder(null)
@@ -537,6 +561,7 @@ function App() {
 
     restoreOrderFromUrl()
 
+    // Nạp lại trạng thái trang đặt hàng khi lịch sử trình duyệt thay đổi.
     function handlePopState() {
       if (isCheckoutPath(window.location.pathname) || window.location.pathname.includes('/order-success')) {
         restoreOrderFromUrl()
@@ -558,6 +583,7 @@ function App() {
     if (cartOpen || orderOpen) {
       const originalOverflow = document.body.style.overflow
       document.body.style.overflow = 'hidden'
+      // Cho phép khách dùng Escape để đóng lớp giỏ đang mở.
       const handleKeyDown = (e) => {
         if (e.key === 'Escape') setCartOpen(false)
       }
@@ -569,6 +595,7 @@ function App() {
     }
   }, [cartOpen, orderOpen])
 
+  // Lọc và sắp xếp danh sách đã tải ngay trên giao diện.
   const filteredProducts = products
     .filter((product) => {
       const matchesCategory = activeCategory === 'Tất cả' || product.category === activeCategory
@@ -612,6 +639,7 @@ function App() {
   }, [cartOpen, showVoucherWallet, cartQuoteKey, products, cartQuoteAttempt])
 
 
+  // Đổi số lượng trong giới hạn tồn rồi gia hạn giỏ nếu còn sản phẩm.
   function updateQuantity(productId, change) {
     if (storeReadOnly) return
     const now = Date.now()
@@ -627,6 +655,7 @@ function App() {
     })
   }
 
+  // Kiểm tra khả năng mua và tồn trước khi thêm số lượng vào giỏ.
   function handleAddToCart(product, requestedQuantity = 1) {
     if (storeReadOnly || !product) return
     const currentQuantity = cartExpiresAt > Date.now() ? (cart[product.id] || 0) : 0
@@ -660,6 +689,7 @@ function App() {
     }, 3800)
   }
 
+  // Thêm hoặc gỡ mã sản phẩm khỏi danh sách yêu thích trong state.
   function toggleFavorite(productId) {
     setFavorites((currentFavorites) =>
       currentFavorites.includes(productId)
@@ -668,6 +698,7 @@ function App() {
     )
   }
 
+  // Kiểm tra hạn giỏ rồi đóng giỏ và mở bước thanh toán.
   function placeOrder() {
     if (storeReadOnly) return
     if (Date.now() >= cartExpiresAt) {
@@ -683,6 +714,7 @@ function App() {
     setOrderOpen(true)
   }
 
+  // Giữ thông tin đơn vừa tạo để hiển thị rồi xóa giỏ.
   function handleOrderSuccess(orderData) {
     if (orderData) {
       setCompletedOrder(orderData)
@@ -693,6 +725,7 @@ function App() {
     setCartExpired(false)
   }
 
+  // Đưa các sản phẩm còn mua được của đơn cũ về giỏ theo tồn hiện tại.
   function handleReorder(items) {
     if (storeReadOnly) return
     if (!items || items.length === 0) return
@@ -726,11 +759,13 @@ function App() {
     return true
   }
 
+  // Mở thông tin của đơn được chọn trong khu mua hàng.
   function handleViewOrderDetail(order) {
     setCompletedOrder(order)
     setOrderOpen(true)
   }
 
+  // Chuyển URL và giao diện sang lịch sử đơn, đồng thời đóng các hộp đang mở.
   function handleOpenMyOrders(event) {
     if (event?.metaKey || event?.ctrlKey || event?.shiftKey || event?.altKey) return
     event?.preventDefault()
@@ -743,21 +778,25 @@ function App() {
     window.scrollTo(0, 0)
   }
 
+  // Tạo URL tạm từ file ảnh để biểu mẫu hiển thị trước.
   function previewProductImage(event) {
     const file = event.target.files?.[0]
     if (file) setProductImagePreview(URL.createObjectURL(file))
   }
 
+  // Giữ biểu mẫu xem trước tại chỗ và báo rằng thao tác này chưa lưu sản phẩm.
   function submitProductForm(event) {
     event.preventDefault()
     setNotice('Đây mới là giao diện xem trước. Sản phẩm chưa được lưu vì backend chưa hỗ trợ thêm sản phẩm.')
     window.setTimeout(() => setNotice(''), 5000)
   }
 
+  // Nhận định danh quản trị sau khi đăng nhập thành công.
   function handleAdminLoginSuccess(user) {
     setAdminUser(user)
   }
 
+  // Dọn phiên quản trị và cập nhật trạng thái màn hình.
   function handleAdminLogout() {
     logoutAdminUser()
     window.history.replaceState(null, '', '/admin')

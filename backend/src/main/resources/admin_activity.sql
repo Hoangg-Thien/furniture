@@ -1,3 +1,4 @@
+-- Thêm bảng lưu hoạt động của nhân viên để cấp dữ liệu cho chuông quản trị.
 CREATE TABLE IF NOT EXISTS public.admin_activity_notifications (
     id BIGSERIAL PRIMARY KEY,
     actor_user_id BIGINT NOT NULL,

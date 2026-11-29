@@ -1,3 +1,4 @@
+// Kiểm tra quyền truy cập API theo loại nhân viên.
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { adminApiHeaders } from './admin-auth.mjs'

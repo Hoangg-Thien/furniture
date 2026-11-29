@@ -6,15 +6,18 @@ import { formatProductUnit } from '../lib/productUnits'
 import { adminErrorMessage, orderStatusLabel } from './adminDisplay'
 import './AdminDashboard.css'
 
+// Định dạng các chỉ số tiền trên trang tổng quan.
 const money = value => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value)
 const statusColors = { PENDING: 'warning', COMPLETED: 'success', CANCELLED: 'danger' }
 
+// Hiện số liệu nhanh, đơn mới và cảnh báo tồn trên trang tổng quan.
 export default function AdminDashboard({ onNavigateModule }) {
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState({ loading: true, error: '', data: null })
 
   useEffect(() => {
     const controller = new AbortController()
+    // Lấy chỉ số, đơn gần đây và tồn thấp theo bộ dữ liệu cần cho tổng quan.
     async function load() {
       setState({ loading: true, error: '', data: null })
       try {

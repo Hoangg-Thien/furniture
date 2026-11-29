@@ -1,4 +1,6 @@
+-- Tạo lược đồ bán hàng và nạp dữ liệu mẫu dùng khi khởi tạo database.
 BEGIN;
+-- Tài khoản giữ tên đăng nhập, mã băm, vai trò và trạng thái.
 CREATE TABLE "users" (
   "id" BIGSERIAL PRIMARY KEY,
   "username" VARCHAR(50) UNIQUE NOT NULL,
@@ -9,6 +11,7 @@ CREATE TABLE "users" (
   CONSTRAINT uq_users_id_role UNIQUE ("id", "role")
 );
 
+-- Hồ sơ người mua gắn với tài khoản khi có.
 CREATE TABLE "customers" (
   "id" BIGSERIAL PRIMARY KEY,
   "user_id" BIGINT UNIQUE,
@@ -20,6 +23,7 @@ CREATE TABLE "customers" (
   "created_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
 
+-- Hồ sơ nhân viên liên kết với tài khoản đăng nhập.
 CREATE TABLE "staff" (
   "id" BIGSERIAL PRIMARY KEY,
   "user_id" BIGINT UNIQUE NOT NULL,
@@ -31,6 +35,7 @@ CREATE TABLE "staff" (
   "created_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
 
+-- Hồ sơ quản trị viên liên kết với bảng tài khoản.
 CREATE TABLE "admins" (
   "id" BIGSERIAL PRIMARY KEY,
   "user_id" BIGINT UNIQUE NOT NULL,
@@ -42,12 +47,14 @@ CREATE TABLE "admins" (
   "created_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
 
+-- Danh mục dùng để nhóm sản phẩm bán tại cửa hàng.
 CREATE TABLE "categories" (
   "id" BIGSERIAL PRIMARY KEY,
   "name" VARCHAR(150) UNIQUE NOT NULL,
   "description" TEXT
 );
 
+-- Bảng hàng hóa giữ giá bán và số lượng tồn.
 CREATE TABLE "products" (
   "id" BIGSERIAL PRIMARY KEY,
   "category_id" BIGINT NOT NULL,
@@ -61,6 +68,7 @@ CREATE TABLE "products" (
   "created_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
 
+-- Đầu giỏ theo hồ sơ khách trong lược đồ DB.
 CREATE TABLE "carts" (
   "id" BIGSERIAL PRIMARY KEY,
   "customer_id" BIGINT UNIQUE NOT NULL,
@@ -68,6 +76,7 @@ CREATE TABLE "carts" (
   "updated_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
 
+-- Các dòng sản phẩm thuộc mỗi giỏ trong DB.
 CREATE TABLE "cart_items" (
   "cart_id" BIGINT NOT NULL,
   "product_id" BIGINT NOT NULL,
@@ -75,6 +84,7 @@ CREATE TABLE "cart_items" (
   PRIMARY KEY ("cart_id", "product_id")
 );
 
+-- Bản ghi tổng của đơn, liên kết khách, nhân viên xử lý và voucher khi có.
 CREATE TABLE "orders" (
   "id" BIGSERIAL PRIMARY KEY,
   "customer_id" BIGINT NOT NULL,
@@ -88,6 +98,7 @@ CREATE TABLE "orders" (
   CONSTRAINT ck_orders_staff CHECK (status IN ('PENDING','CANCELLED') OR staff_id IS NOT NULL)
 );
 
+-- Các sản phẩm của đơn cùng đơn giá và số lượng đã chốt.
 CREATE TABLE "order_items" (
   "order_id" BIGINT NOT NULL,
   "product_id" BIGINT NOT NULL,
@@ -98,6 +109,7 @@ CREATE TABLE "order_items" (
   CONSTRAINT ck_oi_amount CHECK (amount = quantity * unit_price)
 );
 
+-- Hồ sơ đơn vị cung cấp sản phẩm.
 CREATE TABLE "suppliers" (
   "id" BIGSERIAL PRIMARY KEY,
   "name" VARCHAR(200) NOT NULL,
@@ -106,6 +118,7 @@ CREATE TABLE "suppliers" (
   "address" TEXT
 );
 
+-- Thông tin tổng của phiếu nhập liên kết với nhà cung cấp.
 CREATE TABLE "purchase_receipts" (
   "id" BIGSERIAL PRIMARY KEY,
   "supplier_id" BIGINT NOT NULL,
@@ -116,6 +129,7 @@ CREATE TABLE "purchase_receipts" (
   CONSTRAINT ck_pr_status CHECK (status IN ('PENDING','COMPLETED','CANCELLED'))
 );
 
+-- Các sản phẩm, số lượng và giá nhập theo phiếu.
 CREATE TABLE "purchase_receipt_items" (
   "purchase_receipt_id" BIGINT NOT NULL,
   "product_id" BIGINT NOT NULL,
@@ -126,6 +140,7 @@ CREATE TABLE "purchase_receipt_items" (
   CONSTRAINT ck_pri_amount CHECK (amount = quantity * unit_price)
 );
 
+-- Chương trình đặt thời gian và trạng thái chung cho ưu đãi.
 CREATE TABLE "promotion_programs" (
   "id" BIGSERIAL PRIMARY KEY,
   "name" VARCHAR(200) NOT NULL,
@@ -136,6 +151,7 @@ CREATE TABLE "promotion_programs" (
   CHECK (end_date >= start_date)
 );
 
+-- Cấu hình giảm giá cho một sản phẩm trong chương trình.
 CREATE TABLE "product_discounts" (
   "id" BIGSERIAL PRIMARY KEY,
   "promotion_program_id" BIGINT NOT NULL,
@@ -146,6 +162,7 @@ CREATE TABLE "product_discounts" (
   CHECK (end_date >= start_date)
 );
 
+-- Cấu hình giảm theo ngưỡng giá trị đơn hàng.
 CREATE TABLE "order_discounts" (
   "id" BIGSERIAL PRIMARY KEY,
   "promotion_program_id" BIGINT NOT NULL,
@@ -156,6 +173,7 @@ CREATE TABLE "order_discounts" (
   CHECK (end_date >= start_date)
 );
 
+-- Mã giảm giá, điều kiện áp dụng và bộ đếm sử dụng.
 CREATE TABLE "vouchers" (
   "id" BIGSERIAL PRIMARY KEY,
   "promotion_program_id" BIGINT NOT NULL,
@@ -770,6 +788,7 @@ INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (57, 20, 20, 5900000, 118000000);
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (58, 21, '2026-11-09 20:02:37', 'PENDING', 70800000, 0);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (58, 20, 12, 5900000, 70800000);
+-- Thuộc tính mô tả bổ sung dùng trên trang chi tiết sản phẩm.
 CREATE TABLE "product_details" (
   "id" BIGSERIAL PRIMARY KEY,
   "product_id" BIGINT UNIQUE NOT NULL,

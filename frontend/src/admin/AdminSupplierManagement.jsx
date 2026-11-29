@@ -32,6 +32,7 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { formatProductUnit } from '../lib/productUnits.js'
 
+// Nối quản lý nhà cung cấp với các bước lập phiếu, kiểm đếm và duyệt nhập kho.
 export default function AdminSupplierManagement({ currentUser }) {
   const [suppliers, setSuppliers] = useState([])
   const [loading, setLoading] = useState(false)
@@ -40,6 +41,7 @@ export default function AdminSupplierManagement({ currentUser }) {
 
   // Toast feedback
   const [toast, setToast] = useState(null)
+  // Thông báo kết quả thao tác cho người đang sử dụng màn này.
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3500)
@@ -98,6 +100,7 @@ export default function AdminSupplierManagement({ currentUser }) {
   useEffect(() => {
     if (!quickSupplierId || showReceiptsModal || showCreateReceiptModal) return
     const controller = new AbortController()
+    // Lấy dữ liệu cho bảng xem nhanh phiếu của nhà cung cấp.
     async function load() {
       setQuickLoading(true)
       setQuickError('')
@@ -118,6 +121,7 @@ export default function AdminSupplierManagement({ currentUser }) {
     return () => controller.abort()
   }, [quickSupplierId, showReceiptsModal, showCreateReceiptModal, quickAttempt])
 
+  // Mở xem nhanh nhà cung cấp từ ngữ cảnh điều hướng.
   const showQuickSupplier = (id, pin = false) => {
     if (showReceiptsModal || showCreateReceiptModal || showSupplierModal || deletingSupplier || (quickPinned && !pin)) return
     if (id !== quickSupplierId) { setQuickReceipts([]); setQuickError(''); setQuickLoading(true) }
@@ -127,6 +131,7 @@ export default function AdminSupplierManagement({ currentUser }) {
       if (window.matchMedia('(max-width: 1199px)').matches) requestAnimationFrame(() => quickPanel.current?.scrollIntoView({ block: 'start' }))
     }
   }
+  // Đóng bảng xem nhanh và dọn lựa chọn liên quan.
   const closeQuickSupplier = () => {
     clearTimeout(quickTimer.current)
     const row = quickRow.current
@@ -401,6 +406,7 @@ export default function AdminSupplierManagement({ currentUser }) {
       return value !== undefined && value !== '' && Number.isSafeInteger(Number(value)) && Number(value) === item.quantity
     })
   }
+  // Gửi thay đổi trạng thái qua API riêng của phiếu.
   const handleUpdateReceiptStatus = async (receiptId, newStatus) => {
     if (updatingReceiptId) return
     if (newStatus === 'COMPLETED' && !receiptCountMatches(receiptId)) {
@@ -434,6 +440,7 @@ export default function AdminSupplierManagement({ currentUser }) {
     }
   }
 
+  // Lấy danh sách phiếu chờ để quản trị duyệt kiểm đếm.
   const loadApprovalQueue = async () => {
     setApprovalLoading(true)
     try {
@@ -443,6 +450,7 @@ export default function AdminSupplierManagement({ currentUser }) {
     } catch (error) { showToast(adminErrorMessage(error), 'error') }
     finally { setApprovalLoading(false) }
   }
+  // Gửi số thực đếm hoặc gửi kết quả duyệt và lý do theo thao tác.
   const handleReceiptWorkflow = async (id, action, approve) => {
     if (updatingReceiptId) return
     if (action === 'inspection' && !receiptCountMatches(id)) return
@@ -480,6 +488,7 @@ export default function AdminSupplierManagement({ currentUser }) {
     }))
   }
 
+  // Bỏ dòng nhập đã chọn khỏi bản nháp.
   const handleRemoveReceiptItem = (index) => {
     if (receiptForm.items.length <= 1) return
     setReceiptForm((prev) => ({
@@ -488,6 +497,7 @@ export default function AdminSupplierManagement({ currentUser }) {
     }))
   }
 
+  // Cập nhật trường sản phẩm, số lượng hoặc đơn giá của dòng nhập.
   const handleItemChange = (index, field, value) => {
     setReceiptForm((prev) => {
       const newItems = [...prev.items]

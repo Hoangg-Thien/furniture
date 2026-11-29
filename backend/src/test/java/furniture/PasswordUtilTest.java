@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import furniture.util.PasswordUtil;
 
+// Kiểm tra tạo mã băm và xác minh mật khẩu lưu theo các định dạng.
 class PasswordUtilTest {
     @Test
     void saltsEachPasswordAndVerifiesIt() {

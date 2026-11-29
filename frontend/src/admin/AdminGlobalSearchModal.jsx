@@ -13,6 +13,7 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { canAccessModule } from '../lib/adminPermissions'
 
+// Tra nhanh nhiều nhóm dữ liệu từ API danh sách của các module được phép.
 export default function AdminGlobalSearchModal({ currentUser, onClose, onNavigateModule }) {
   const [searchTerm, setSearchTerm] = useState('')
   const [searchResults, setSearchResults] = useState([])
@@ -73,6 +74,7 @@ export default function AdminGlobalSearchModal({ currentUser, onClose, onNavigat
       ]
       await Promise.all(sources.filter(source => canAccessModule(currentUser, source.path)).map(async (source, index) => {
         try {
+          // Tìm trong từng module bằng chính API danh sách và điều kiện tìm kiếm của module.
           const response = await fetch(`${getApiBaseUrl()}/api/admin/${source.path}?search=${encodeURIComponent(q)}&page=0&size=${source.size}`, {
             headers: getApiHeaders(), signal: controller.signal,
           })
@@ -92,6 +94,7 @@ export default function AdminGlobalSearchModal({ currentUser, onClose, onNavigat
     return () => { clearTimeout(timer); controller.abort() }
   }, [searchTerm])
 
+  // Cập nhật từ khóa để chạy tìm kiếm theo đầu vào mới.
   const handleSearchChange = value => {
     setSearchTerm(value)
     setSearchResults([])
@@ -99,6 +102,7 @@ export default function AdminGlobalSearchModal({ currentUser, onClose, onNavigat
     setIsSearching(Boolean(value.trim()))
   }
 
+  // Chuyển tới module cùng mã bản ghi người dùng đã chọn.
   const handleSelectResult = (item) => {
     onNavigateModule(item.type)
     onClose()

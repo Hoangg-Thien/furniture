@@ -31,6 +31,7 @@ import { canManageProducts, canEditProductContent } from '../lib/adminPermission
 import ProductAuditDialog from './ProductAuditDialog'
 import { productImageUrl, validateProductImage } from '../lib/productImages'
 
+// Quản lý danh sách, tồn, thông tin sản phẩm và ảnh theo quyền của người dùng.
 export default function AdminProductManagement({ currentUser, notificationTarget }) {
   const manageProducts = canManageProducts(currentUser)
   const editContent = canEditProductContent(currentUser)
@@ -80,6 +81,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
 
   // Toast feedback
   const [toast, setToast] = useState(null)
+  // Thông báo kết quả thao tác cho người đang sử dụng màn này.
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3500)
@@ -153,6 +155,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
     fetchProducts(0, selectedCategory, searchKeyword, selectedLowStock, selectedStatus)
   }
 
+  // Đưa bộ lọc về mặc định và cập nhật lại danh sách.
   function handleResetFilters() {
     setSearchKeyword('')
     setSelectedCategory('')

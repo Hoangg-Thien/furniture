@@ -124,6 +124,7 @@ const MODULE_CONFIGS = {
   }
 }
 
+// Hiện nội dung dự phòng cho module chưa có màn riêng.
 export default function AdminModulePlaceholder({ moduleId }) {
   const config = MODULE_CONFIGS[moduleId] || {
     title: 'Mục quản trị',

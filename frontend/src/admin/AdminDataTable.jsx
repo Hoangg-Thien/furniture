@@ -8,6 +8,7 @@ import {
   PackageOpen
 } from 'lucide-react'
 
+// Hiện bảng dùng chung với khả năng chọn hàng và phân trang của module.
 export default function AdminDataTable({
   columns = [],
   data = [],
@@ -27,6 +28,7 @@ export default function AdminDataTable({
   const isAllSelected = data.length > 0 && data.every((row) => selectedIds.includes(row[keyField]))
   const isSomeSelected = selectedIds.length > 0 && !isAllSelected
 
+  // Chọn hoặc bỏ các hàng có thể chọn trên bảng hiện tại.
   const handleToggleAll = () => {
     if (isAllSelected) {
       if (onSelectAll) onSelectAll([])
@@ -36,6 +38,7 @@ export default function AdminDataTable({
     }
   }
 
+  // Thay đổi lựa chọn cho một hàng theo khóa của hàng.
   const handleToggleRow = (id) => {
     if (onSelectRow) onSelectRow(id)
   }

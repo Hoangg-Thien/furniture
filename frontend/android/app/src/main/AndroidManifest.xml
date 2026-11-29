@@ -10,6 +10,7 @@
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
 
+        <!-- Activity khởi chạy ứng dụng và hiển thị frontend qua Capacitor. -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
@@ -25,6 +26,7 @@
 
         </activity>
 
+        <!-- FileProvider dùng để chia sẻ file qua URI do Android cấp. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -11,6 +11,7 @@ const fields = [
   ['color', 'Màu sắc'], ['warranty_months', 'Bảo hành (tháng)'],
 ]
 
+// Tải mô tả chi tiết và cho khách chọn số lượng theo tồn hiện tại.
 export default function ProductDetails({ productId, product, cartQuantity, onChangeQuantity, onContact, returnScrollY }) {
   const [detail, setDetail] = useState(null)
   const [error, setError] = useState('')
@@ -21,6 +22,7 @@ export default function ProductDetails({ productId, product, cartQuantity, onCha
   const price = product?.discountedPrice ?? product?.price ?? detail?.price
   const image = product?.image || productImageUrl(detail?.image_url)
 
+  // Đổi số lượng trong giỏ nếu sản phẩm đã được thêm, hoặc cập nhật số đang chọn.
   function changeQuantity(change) {
     if (inCart) onChangeQuantity(change)
     else setSelectedQuantity(quantity + change)

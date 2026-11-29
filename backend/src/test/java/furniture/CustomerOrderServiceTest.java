@@ -24,6 +24,7 @@ import furniture.repository.OrderRepository;
 import furniture.service.OrderService;
 import furniture.service.VoucherService;
 
+// Kiểm tra hành vi đơn hàng từ góc nhìn khách.
 @ExtendWith(MockitoExtension.class)
 class CustomerOrderServiceTest {
     @Mock private OrderRepository repository;

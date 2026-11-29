@@ -1,3 +1,4 @@
+// Kiểm tra cách tạo và lưu trạng thái thông báo của đơn.
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { getOrderNotifications, loadReadNotificationIds, saveReadNotificationIds } from '../src/lib/notifications.js'

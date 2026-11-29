@@ -1,3 +1,4 @@
+-- Cho phép hồ sơ khách vãng lai và thêm dữ liệu người nhận vào đơn.
 ALTER TABLE public.customers ALTER COLUMN user_id DROP NOT NULL;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS guest_token_hash VARCHAR(64);
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS recipient_name VARCHAR(150);

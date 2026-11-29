@@ -1,3 +1,4 @@
+// Kiểm tra thao tác chọn và tải file từ form sản phẩm.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'

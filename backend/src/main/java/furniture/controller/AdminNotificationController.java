@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 import furniture.model.admin.AdminActivityDto;
 import furniture.repository.AdminActivityRepository;
 
+// API thông báo hoạt động của nhân viên cho khu quản trị.
 @RestController
 @RequestMapping("/api/admin/notifications")
 @CrossOrigin(origins = "*")
@@ -16,6 +17,7 @@ public class AdminNotificationController {
 
     public AdminNotificationController(AdminActivityRepository activities) { this.activities = activities; }
 
+    // GET /api/admin/notifications/activities — Trả hoạt động gần đây để chuông quản trị hiển thị.
     @GetMapping("/activities")
     public List<AdminActivityDto> activities() { return activities.findRecent(); }
 }

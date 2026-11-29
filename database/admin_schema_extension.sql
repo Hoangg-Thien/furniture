@@ -1,3 +1,4 @@
+-- Bổ sung schema quản trị, album ảnh và hóa đơn cho lược đồ gốc.
 -- ====================================================================
 -- SCRIPT BỔ SUNG CƠ SỞ DỮ LIỆU CHO PHÂN HỆ QUẢN TRỊ ADMIN (POSTGRESQL)
 -- Hệ thống Quản lý Cửa hàng Nội thất

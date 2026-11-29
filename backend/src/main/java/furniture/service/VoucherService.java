@@ -16,6 +16,7 @@ import furniture.model.CustomerTier;
 import furniture.model.ValidateVoucherRequest;
 import furniture.repository.VoucherRepository;
 
+// Đọc voucher hiện hành và xác định mã có áp dụng cho giỏ của khách hay không.
 @Service
 public class VoucherService {
 
@@ -25,24 +26,29 @@ public class VoucherService {
         this.voucherRepository = voucherRepository;
     }
 
+    // Lấy voucher đang hiệu lực, lọc mã theo hạng đối với voucher thành viên.
     public List<Map<String, Object>> getActiveVouchers(Long customerId) {
         String tier = customerId == null ? null : voucherRepository.findCustomerTier(customerId);
         return getActiveVouchers().stream().filter(v -> !"VIP".equals(v.get("voucher_type"))
                 || (tier != null && v.getOrDefault("customer_tier", "VIP_DIAMOND").equals(tier))).toList();
     }
 
+    // Kiểm tra khách đã đạt một hạng thành viên dùng trong tính phí vận chuyển.
     boolean hasMemberTier(Long customerId) {
         return CustomerTier.isVoucherTier(voucherRepository.findCustomerTier(customerId));
     }
 
+    // Lấy voucher đang hiệu lực, lọc mã theo hạng đối với voucher thành viên.
     public List<Map<String, Object>> getActiveVouchers() {
         return voucherRepository.findActiveVouchers();
     }
 
+    // Đọc danh sách voucher cho màn quản trị.
     public List<Map<String, Object>> getAllVouchersForAdmin() {
         return voucherRepository.findAllVouchersForAdmin();
     }
 
+    // Duyệt voucher và cập nhật trạng thái chương trình theo luồng tương ứng.
     @Transactional
     public boolean approveVoucher(Long id) {
         voucherRepository.approveProgramByVoucherId(id);
@@ -50,12 +56,14 @@ public class VoucherService {
         return updatedVch > 0;
     }
 
+    // Từ chối voucher và cập nhật trạng thái liên quan.
     @Transactional
     public void rejectVoucher(Long id) {
         voucherRepository.rejectProgramByVoucherId(id);
         voucherRepository.rejectVoucher(id);
     }
 
+    // Chuẩn bị chương trình và dữ liệu mã theo yêu cầu tạo voucher.
     @Transactional
     public Map<String, Object> createVoucher(CreateVoucherRequest req) {
         if (req == null || req.code() == null || req.code().isBlank()) {
@@ -122,23 +130,28 @@ public class VoucherService {
                 "status", initialStatus);
     }
 
+    // Kiểm tra hiệu lực, điều kiện giỏ, phạm vi áp dụng và số tiền được giảm.
     public Map<String, Object> validateVoucher(ValidateVoucherRequest req) throws IllegalStateException {
         return validateVoucher(req, null);
     }
 
+    // Kiểm tra hiệu lực, điều kiện giỏ, phạm vi áp dụng và số tiền được giảm.
     public Map<String, Object> validateVoucher(ValidateVoucherRequest req, Long customerId) throws IllegalStateException {
         return validateVoucher(req, customerId, null);
     }
 
+    // Kiểm tra hiệu lực, điều kiện giỏ, phạm vi áp dụng và số tiền được giảm.
     public Map<String, Object> validateVoucher(ValidateVoucherRequest req, Long customerId,
             List<furniture.model.OrderItemDto> pricedOrderItems) throws IllegalStateException {
         return validateVoucher(req, customerId, pricedOrderItems, false);
     }
 
+    // Dùng cùng quy tắc tính mã cho tình huống xem thử của quản trị.
     public Map<String, Object> simulateVoucher(ValidateVoucherRequest req, Long customerId) {
         return validateVoucher(req, customerId, null, true);
     }
 
+    // Kiểm tra hiệu lực, điều kiện giỏ, phạm vi áp dụng và số tiền được giảm.
     private Map<String, Object> validateVoucher(ValidateVoucherRequest req, Long customerId,
             List<furniture.model.OrderItemDto> pricedOrderItems, boolean simulation) {
         if (req == null || req.code() == null || req.code().trim().isEmpty()) {
@@ -272,6 +285,7 @@ public class VoucherService {
                 "finalTotal", subtotal.subtract(calculatedDiscount));
     }
 
+    // Định dạng số tiền để trả thông báo điều kiện voucher.
     private String formatMoney(BigDecimal amount) {
         if (amount == null)
             return "0₫";

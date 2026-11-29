@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import furniture.model.OrderAmounts;
 
+// Thông tin đầy đủ của chứng từ và các dữ liệu dùng để hiển thị hoặc in.
 public record InvoiceDetailDto(
         Long id,
         String invoiceCode,

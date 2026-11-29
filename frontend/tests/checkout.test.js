@@ -1,3 +1,4 @@
+// Kiểm tra tiện ích và tình huống của luồng checkout.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { isCheckoutPath, voucherDiscount, suggestedVoucher, findBestEligibleVoucher } from '../src/user/lib/checkout.js'

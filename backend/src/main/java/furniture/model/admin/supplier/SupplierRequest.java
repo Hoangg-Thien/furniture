@@ -3,6 +3,7 @@ package furniture.model.admin.supplier;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 
+// Thông tin nhà cung cấp nhận khi thêm hoặc cập nhật.
 public record SupplierRequest(
         @NotBlank(message = "Tên nhà cung cấp / xưởng không được để trống")
         String name,

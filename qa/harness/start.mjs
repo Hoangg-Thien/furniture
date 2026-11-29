@@ -1,3 +1,4 @@
+// Khởi động frontend, Spring Boot và cơ sở dữ liệu phục vụ kiểm thử QA.
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import fs from 'node:fs'

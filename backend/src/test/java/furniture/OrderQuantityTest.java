@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import furniture.controller.OrderController;
 import furniture.service.OrderService;
 
+// Kiểm tra cách API đọc và xác thực số lượng yêu cầu.
 class OrderQuantityTest {
     @Test
     void integerQuantityIsAcceptedByBothEndpoints() throws Exception {

@@ -29,6 +29,7 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { STAFF_TYPES } from '../lib/adminPermissions'
 
+// Quản lý hồ sơ, loại nhân viên và trạng thái tài khoản liên kết.
 export default function AdminStaffManagement({ currentUser }) {
   const [staffList, setStaffList] = useState([])
   const [loading, setLoading] = useState(false)
@@ -74,6 +75,7 @@ export default function AdminStaffManagement({ currentUser }) {
 
   // Toast feedback
   const [toast, setToast] = useState(null)
+  // Thông báo kết quả thao tác cho người đang sử dụng màn này.
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     setTimeout(() => {
@@ -135,6 +137,7 @@ export default function AdminStaffManagement({ currentUser }) {
     return () => clearTimeout(timer)
   }, [searchKeyword, selectedStatus, pageSize])
 
+  // Tải dữ liệu tương ứng với trang mới người dùng chọn.
   const handlePageChange = (newPage) => {
     if (newPage >= 0 && newPage < totalPages) {
       loadStaff(newPage, pageSize)

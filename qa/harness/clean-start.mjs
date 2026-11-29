@@ -1,3 +1,4 @@
+// Kiểm tra backend khởi tạo được khi chạy với một database QA trống.
 import { adminApiHeaders } from './admin-auth.mjs'
 import assert from 'node:assert/strict'
 import { PGlite } from '@electric-sql/pglite'

@@ -1,3 +1,4 @@
+// Kiểm tra album và cách tải ảnh trên giao diện.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'

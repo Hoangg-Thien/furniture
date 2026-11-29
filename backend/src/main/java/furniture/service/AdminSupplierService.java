@@ -16,6 +16,7 @@ import furniture.model.admin.supplier.SupplierRequest;
 import furniture.model.admin.supplier.SupplierResponse;
 import furniture.repository.AdminSupplierRepository;
 
+// Điều phối hồ sơ nhà cung cấp, lịch sử nhập và thao tác tạo phiếu.
 @Service
 public class AdminSupplierService {
 
@@ -26,10 +27,12 @@ public class AdminSupplierService {
         this.adminSupplierRepository = adminSupplierRepository;
     }
 
+    // Lấy danh sách nhà cung cấp theo từ khóa.
     public List<SupplierResponse> getAllSuppliers(String search) {
         return adminSupplierRepository.findAllWithReceiptCount(search);
     }
 
+    // Đọc thông tin một nhà cung cấp trước khi mở hoặc sửa.
     public SupplierResponse getSupplierById(Long id) {
         SupplierResponse supplier = adminSupplierRepository.findById(id);
         if (supplier == null) {
@@ -38,6 +41,7 @@ public class AdminSupplierService {
         return supplier;
     }
 
+    // Kiểm tra tên và liên hệ trước khi ghi hồ sơ mới.
     @Transactional
     public SupplierResponse createSupplier(SupplierRequest req) {
         validateSupplierRequest(req, null);
@@ -54,6 +58,7 @@ public class AdminSupplierService {
         );
     }
 
+    // Kiểm tra dữ liệu và tên trùng ngoài hồ sơ đang sửa.
     @Transactional
     public SupplierResponse updateSupplier(Long id, SupplierRequest req) {
         SupplierResponse current = adminSupplierRepository.findById(id);
@@ -67,6 +72,7 @@ public class AdminSupplierService {
         return adminSupplierRepository.findById(id);
     }
 
+    // Kiểm tra lịch sử phiếu nhập trước khi xóa nhà cung cấp.
     @Transactional
     public void deleteSupplier(Long id) {
         if (!adminSupplierRepository.existsById(id)) {
@@ -81,6 +87,7 @@ public class AdminSupplierService {
         adminSupplierRepository.deleteSupplier(id);
     }
 
+    // Lấy lịch sử phiếu của một nhà cung cấp.
     public List<PurchaseReceiptSummaryDto> getReceiptHistory(Long supplierId) {
         if (!adminSupplierRepository.existsById(supplierId)) {
             throw new IllegalArgumentException("Không tìm thấy nhà cung cấp với ID: " + supplierId);
@@ -88,11 +95,13 @@ public class AdminSupplierService {
         return adminSupplierRepository.findReceiptsBySupplierId(supplierId);
     }
 
+    // Lấy các dòng nhập của phiếu thuộc nhà cung cấp đang xem.
     public List<PurchaseReceiptItemDto> getReceiptItems(Long supplierId, Long receiptId) {
         adminSupplierRepository.getReceiptStatus(supplierId, receiptId, false);
         return adminSupplierRepository.findReceiptItemsByReceiptId(receiptId);
     }
 
+    // Xác thực nhà cung cấp, người phụ trách và các dòng hàng trước khi lập phiếu.
     @Transactional
     public Long createReceipt(Long supplierId, CreateReceiptRequest req) {
         if (!adminSupplierRepository.existsById(supplierId)) {
@@ -134,6 +143,7 @@ public class AdminSupplierService {
         return adminSupplierRepository.insertPurchaseReceipt(supplierId, staffId, status, req.items());
     }
 
+    // Xác thực nhà cung cấp, người phụ trách và các dòng hàng trước khi lập phiếu.
     @Transactional
     public Long createReceipt(Long supplierId, CreateReceiptRequest req, Long actorUserId) {
         Long receiptId = createReceipt(supplierId, req);
@@ -141,11 +151,13 @@ public class AdminSupplierService {
         return receiptId;
     }
 
+    // Chuyển yêu cầu đổi trạng thái sang truy vấn trong transaction.
     @Transactional
     public void updateReceiptStatus(Long supplierId, Long receiptId, String status) {
         adminSupplierRepository.updateReceiptStatus(supplierId, receiptId, status);
     }
 
+    // Kiểm tra tên, điện thoại, email và trùng tên trước khi lưu.
     private void validateSupplierRequest(SupplierRequest req, Long excludeId) {
         if (req.name() == null || req.name().trim().isEmpty()) {
             throw new IllegalArgumentException("Tên nhà cung cấp / xưởng sản xuất không được để trống");

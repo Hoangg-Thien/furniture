@@ -1,3 +1,4 @@
+// Kiểm tra chọn voucher và cập nhật số tiền trên checkout.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'

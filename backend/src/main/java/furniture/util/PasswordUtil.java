@@ -8,6 +8,7 @@ import java.util.Base64;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
+// Tiện ích tạo và xác minh mã băm dùng trong tài khoản và phiên.
 public class PasswordUtil {
     private static final int ITERATIONS = 600_000;
     private static final String PASSWORD_PREFIX = "pbkdf2-sha256$" + ITERATIONS + "$";
@@ -15,16 +16,19 @@ public class PasswordUtil {
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder DECODER = Base64.getUrlDecoder();
 
+    // Tạo salt riêng rồi băm mật khẩu bằng PBKDF2.
     public static String hashPassword(String password) {
         byte[] salt = new byte[16];
         RANDOM.nextBytes(salt);
         return PASSWORD_PREFIX + ENCODER.encodeToString(salt) + "$" + ENCODER.encodeToString(derive(password, salt));
     }
 
+    // Nhận biết định dạng băm cũ để nâng cấp khi xác thực thành công.
     public static boolean needsUpgrade(String storedHash) {
         return !storedHash.startsWith(PASSWORD_PREFIX);
     }
 
+    // Dùng cùng tham số PBKDF2 khi tạo và khi xác minh mật khẩu.
     private static byte[] derive(String password, byte[] salt) {
         PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, ITERATIONS, 256);
         try {
@@ -36,6 +40,7 @@ public class PasswordUtil {
         }
     }
 
+    // Tạo SHA-256 cho giá trị cần đối chiếu, chẳng hạn token phiên.
     public static String hash(String password) {
         if (password == null) {
             throw new IllegalArgumentException("Password cannot be null");
@@ -53,6 +58,7 @@ public class PasswordUtil {
         }
     }
 
+    // Xác minh mật khẩu theo định dạng băm đã lưu, kể cả dữ liệu cũ.
     public static boolean verify(String password, String storedHash) {
         if (password == null || storedHash == null) {
             return false;

@@ -1,3 +1,4 @@
+// Kiểm tra bố cục các màn quản trị với dữ liệu mẫu.
 import { mockAdminSession } from './admin-auth.mjs'
 // UI regression checks use an isolated in-memory API. No application database is modified.
 import assert from 'node:assert/strict'

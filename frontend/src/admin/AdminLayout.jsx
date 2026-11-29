@@ -25,12 +25,14 @@ import { canAccessModule, defaultAdminModule } from '../lib/adminPermissions'
 
 import { ShieldAlert } from 'lucide-react'
 
+// Kiểm tra lại phiên trước khi mở không gian quản trị.
 export default function AdminLayout({ currentUser: storedUser, onLogout, onBackToStore }) {
   const [verifiedUser, setVerifiedUser] = useState(null)
   const [sessionError, setSessionError] = useState('')
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
+    // Lấy định danh và quyền mới nhất từ API phiên quản trị.
     async function refresh() {
       try {
         const response = await fetch(`${getApiBaseUrl()}/api/auth/admin/session`, { headers: getApiHeaders(), signal: controller.signal })
@@ -63,6 +65,7 @@ export default function AdminLayout({ currentUser: storedUser, onLogout, onBackT
   return <AdminWorkspace key={`${verifiedUser.role}:${verifiedUser.staffType}`} currentUser={verifiedUser} onLogout={onLogout} onBackToStore={onBackToStore} />
 }
 
+// Hiện thông báo khi tài khoản hiện tại thiếu quyền mở trang.
 function AccessDeniedView({ onGoBack }) {
   return (
     <div className="admin-card" style={{ textAlign: 'center', padding: '60px 24px', maxWidth: '540px', margin: '40px auto' }}>
@@ -86,11 +89,13 @@ function AccessDeniedView({ onGoBack }) {
   )
 }
 
+// Chọn module theo quyền và thống nhất điều hướng từ menu, thông báo và tìm kiếm.
 function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
   const role = currentUser.role
   const isStaff = role === 'STAFF'
   const defaultModule = defaultAdminModule(currentUser)
 
+  // Đọc module từ URL hoặc chọn mục mở đầu theo phiên.
   const getInitialModule = () => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase().replace(/\/+$/, '')
@@ -112,6 +117,7 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false)
 
+  // Đổi module, cập nhật URL và chuyển mã cần mở khi điều hướng từ thông báo.
   const handleSelectModule = (mod, recordId) => {
     if (!canAccessModule(currentUser, mod)) mod = defaultModule
     setNotificationTarget(recordId ? { module: mod, id: recordId } : null)
@@ -124,6 +130,7 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
 
   // Đồng bộ activeModule khi người dùng bấm Back/Forward của trình duyệt
   useEffect(() => {
+    // Khôi phục module khi lịch sử trình duyệt thay đổi.
     const handlePopState = () => {
       setNotificationTarget(null)
       const path = window.location.pathname.toLowerCase().replace(/\/+$/, '')
@@ -149,6 +156,7 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
 
   // Lắng nghe phím tắt Ctrl+K hoặc ⌘+K để mở tìm kiếm toàn hệ thống
   useEffect(() => {
+    // Mở tìm kiếm quản trị bằng tổ hợp phím của giao diện.
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()

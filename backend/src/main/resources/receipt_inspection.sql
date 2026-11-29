@@ -1,3 +1,4 @@
+-- Thêm dữ liệu người kiểm đếm, kết quả duyệt và sự kiện của phiếu nhập.
 ALTER TABLE public.purchase_receipts ADD COLUMN IF NOT EXISTS checked_by BIGINT;
 ALTER TABLE public.purchase_receipts ADD COLUMN IF NOT EXISTS created_by BIGINT;
 ALTER TABLE public.purchase_receipts ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMP;

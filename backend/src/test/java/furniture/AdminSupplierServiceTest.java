@@ -28,6 +28,7 @@ import furniture.model.admin.supplier.SupplierResponse;
 import furniture.repository.AdminSupplierRepository;
 import furniture.service.AdminSupplierService;
 
+// Kiểm tra quản lý hồ sơ nhà cung cấp và thao tác phiếu.
 @ExtendWith(MockitoExtension.class)
 class AdminSupplierServiceTest {
 

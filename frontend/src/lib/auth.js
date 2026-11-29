@@ -24,6 +24,7 @@ export function getCurrentUser() {
   }
 }
 
+// Cập nhật thông tin phiên khách trong tab hiện tại.
 export function setCurrentUser(user) {
   if (!user || user.customerId !== getCurrentUser()?.customerId) clearNotificationState('customer')
   if (user && user.role === 'CUSTOMER') {
@@ -33,6 +34,7 @@ export function setCurrentUser(user) {
   }
 }
 
+// Thu hồi phiên khách và dọn dữ liệu đăng nhập phía trình duyệt.
 export function logoutUser() {
   const user = getCurrentUser()
   if (user?.accessToken && user.apiBaseUrl) fetch(`${user.apiBaseUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${user.accessToken}` } }).catch(() => {})
@@ -169,6 +171,7 @@ export function getCurrentAdminUser() {
   }
 }
 
+// Lưu định danh quản trị tách với phiên khách.
 export function setCurrentAdminUser(user) {
   const previous = getCurrentAdminUser()
   if (!user || user.username !== previous?.username || user.role !== previous?.role) clearNotificationState('admin')
@@ -179,6 +182,7 @@ export function setCurrentAdminUser(user) {
   }
 }
 
+// Thu hồi phiên quản trị và xóa dữ liệu phiên tương ứng.
 export function logoutAdminUser() {
   const user = getCurrentAdminUser()
   if (user?.accessToken && user.apiBaseUrl) {

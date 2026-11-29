@@ -1,3 +1,4 @@
+// Kiểm tra đặt COD, liên kết theo dõi và quyền hủy của khách vãng lai.
 import assert from 'node:assert/strict'
 import { chromium } from 'file:///C:/Users/LENOVO/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs'
 import { adminApiHeaders } from './admin-auth.mjs'

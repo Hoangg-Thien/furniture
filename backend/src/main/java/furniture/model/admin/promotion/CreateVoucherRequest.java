@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+// Dữ liệu tạo hoặc sửa voucher trong một chương trình quản trị.
 public record CreateVoucherRequest(
         @NotBlank(message = "Mã voucher không được để trống")
         String code,

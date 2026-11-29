@@ -21,6 +21,7 @@ import furniture.model.admin.statistics.DeadStockProductDto;
 import furniture.model.admin.statistics.TopProductDto;
 import furniture.model.admin.statistics.VoucherReportDto;
 
+// Các truy vấn tổng hợp doanh thu, tồn kho, hàng bán và hiệu quả voucher.
 @Repository
 public class AdminStatisticsRepository {
 
@@ -30,6 +31,7 @@ public class AdminStatisticsRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Tính các chỉ số tổng quan, trong đó doanh thu dựa trên hóa đơn PAID.
     public DashboardOverviewDto getOverview(LocalDate fromDate, LocalDate toDate) {
         LocalDateTime start = fromDate != null ? fromDate.atStartOfDay() : LocalDate.now().minusDays(29).atStartOfDay();
         LocalDateTime end = (toDate != null ? toDate : LocalDate.now()).plusDays(1).atStartOfDay();
@@ -127,6 +129,7 @@ public class AdminStatisticsRepository {
         );
     }
 
+    // Nhóm doanh thu và chi phí nhập theo ngày trong kỳ báo cáo.
     public List<DailyRevenuePointDto> getDailyRevenueTrend(LocalDate fromDate, LocalDate toDate) {
         LocalDateTime start = fromDate != null ? fromDate.atStartOfDay() : LocalDate.now().minusDays(29).atStartOfDay();
         LocalDateTime end = (toDate != null ? toDate : LocalDate.now()).plusDays(1).atStartOfDay();
@@ -193,6 +196,7 @@ public class AdminStatisticsRepository {
         return points;
     }
 
+    // Tổng hợp số liệu theo danh mục từ dòng hàng của đơn hoàn tất.
     public List<CategoryRevenueDto> getCategoryRevenueShare(LocalDate fromDate, LocalDate toDate) {
         LocalDateTime start = fromDate != null ? fromDate.atStartOfDay() : LocalDate.now().minusDays(29).atStartOfDay();
         LocalDateTime end = (toDate != null ? toDate : LocalDate.now()).plusDays(1).atStartOfDay();
@@ -236,6 +240,7 @@ public class AdminStatisticsRepository {
         return list;
     }
 
+    // Sắp xếp sản phẩm theo lượng bán để lấy nhóm bán chạy.
     public List<TopProductDto> getTopSellingProducts(int limit) {
         int max = limit == 0 ? Integer.MAX_VALUE : limit > 0 ? limit : 5;
         String sql = """
@@ -262,6 +267,7 @@ public class AdminStatisticsRepository {
         ), max);
     }
 
+    // Kết hợp dữ liệu lượng bán và tồn để phục vụ bảng tồn kho.
     public List<DeadStockProductDto> getDeadStockProducts(int limit) {
         int max = limit == 0 ? Integer.MAX_VALUE : limit > 0 ? limit : 5;
         String sql = """
@@ -288,6 +294,7 @@ public class AdminStatisticsRepository {
         ), max);
     }
 
+    // Tổng hợp dữ liệu sử dụng của các mã voucher đã phát sinh.
     public List<VoucherReportDto> getVoucherEfficiency() {
         String sql = """
                 SELECT v.id, v.code, pp.name AS program_name, v.discount_percent,
@@ -312,6 +319,7 @@ public class AdminStatisticsRepository {
         ));
     }
 
+    // Lấy các dòng dữ liệu hóa đơn PAID theo kỳ để xuất Excel.
     public List<Map<String, Object>> getSalesExportRecords(LocalDate fromDate, LocalDate toDate) {
         LocalDateTime start = fromDate != null ? fromDate.atStartOfDay() : LocalDate.now().minusDays(29).atStartOfDay();
         LocalDateTime end = (toDate != null ? toDate : LocalDate.now()).plusDays(1).atStartOfDay();

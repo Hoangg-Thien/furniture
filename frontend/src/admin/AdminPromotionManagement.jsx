@@ -30,6 +30,7 @@ import AdminConfirmModal from './AdminConfirmModal'
 import { adminErrorMessage, orderStatusLabel } from './adminDisplay'
 import { formatProductUnit } from '../lib/productUnits'
 
+// Tạo bộ giá trị ban đầu cho biểu mẫu voucher.
 const initialVoucherForm = (programId = '', voucherType = 'VIP') => ({
   programId, voucherType, code: '',
   discountPercent: voucherType === 'ORDER' ? 10 : '',
@@ -37,6 +38,7 @@ const initialVoucherForm = (programId = '', voucherType = 'VIP') => ({
   maximumDiscount: 1000000, quantity: 100, status: 'INACTIVE'
 })
 
+// Lấy chương trình cùng cấu hình ưu đãi để mở chi tiết.
 async function fetchProgramDetail(programId, signal) {
   const response = await fetch(`${getApiBaseUrl()}/api/admin/promotions/${programId}/detail`, {
     headers: getApiHeaders(), signal
@@ -45,6 +47,7 @@ async function fetchProgramDetail(programId, signal) {
   return response.json()
 }
 
+// Quản lý chương trình, các cấu hình giảm và vòng đời voucher.
 export default function AdminPromotionManagement({ currentUser }) {
   const canManage = currentUser?.role === 'ADMIN'
   const canEditVouchers = canManage || (currentUser?.role === 'STAFF' && currentUser.staffType === 'SALES')
@@ -71,6 +74,7 @@ export default function AdminPromotionManagement({ currentUser }) {
 
   // Toast feedback
   const [toast, setToast] = useState(null)
+  // Thông báo kết quả thao tác cho người đang sử dụng màn này.
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     clearTimeout(toastTimer.current)
@@ -147,6 +151,7 @@ export default function AdminPromotionManagement({ currentUser }) {
   const [checking, setChecking] = useState(false)
   const checkController = useRef(null)
 
+  // Cập nhật đầu vào cho bước mô phỏng áp mã.
   function changeVoucherCheck(next) {
     checkController.current?.abort()
     setChecking(false)
@@ -160,6 +165,7 @@ export default function AdminPromotionManagement({ currentUser }) {
     return () => checkController.current?.abort()
   }, [showVoucherPage, voucherProgramFilter, vouchers])
 
+  // Gửi kịch bản thử mã và hiển thị kết quả do backend tính.
   async function handleCheckVoucher(event) {
     event.preventDefault()
     checkController.current?.abort()
@@ -204,8 +210,10 @@ export default function AdminPromotionManagement({ currentUser }) {
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const dialog = [...document.querySelectorAll('.admin-promotion-management [role="dialog"]')].at(-1)
+    // Lấy các điểm dừng bàn phím ở hộp thoại hiện tại.
     const focusable = () => [...(dialog?.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]') || [])].filter(el => el.getClientRects().length)
     focusable()[0]?.focus()
+    // Giữ điều hướng bàn phím trong hộp thoại và xử lý Escape.
     const handleKey = (event) => {
       if (event.key === 'Escape' && !saving && deletingVoucher) {
         setDeletingVoucher(null)
@@ -331,6 +339,7 @@ export default function AdminPromotionManagement({ currentUser }) {
   // Filtered programs list by time filter
   const displayedPrograms = useMemo(() => {
     const now = new Date()
+    // Chuẩn hóa chuỗi để so khớp trong bộ lọc giao diện.
     const normalize = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
     const keyword = normalize(searchKeyword.trim())
     return programs.filter((p) => {
@@ -359,6 +368,7 @@ export default function AdminPromotionManagement({ currentUser }) {
   const quickProgramVouchers = quickProgram ? vouchers.filter(voucher => voucher.promotionProgramId === quickProgram.id) : []
   const quickDiscountDetails = quickProgramDetails?.program === quickProgram ? quickProgramDetails : null
   const hasFilters = !!searchKeyword.trim() || statusFilter !== 'ALL' || timeFilter !== 'ALL'
+  // Xóa điều kiện lọc chương trình và voucher hiện tại.
   const resetFilters = () => { setSearchKeyword(''); setStatusFilter('ALL'); setTimeFilter('ALL'); setPage(1) }
 
   useEffect(() => {
@@ -384,11 +394,13 @@ export default function AdminPromotionManagement({ currentUser }) {
     return () => controller.abort()
   }, [quickProgram, quickProgramRetry])
 
+  // Dọn trạng thái giới thiệu chương trình khi rời mục đang trỏ.
   function clearProgramHover() {
     clearTimeout(programHoverTimer.current)
     programHoverTimer.current = null
   }
 
+  // Hiện thông tin xem nhanh của chương trình.
   function showProgramPreview(id, { scroll = true } = {}) {
     clearProgramHover()
     setQuickProgramId(id)
@@ -397,6 +409,7 @@ export default function AdminPromotionManagement({ currentUser }) {
     }
   }
 
+  // Ẩn phần xem nhanh của chương trình.
   function closeProgramPreview() {
     const row = programRowRef.current
     clearProgramHover()
@@ -712,6 +725,7 @@ export default function AdminPromotionManagement({ currentUser }) {
     }
   }
 
+  // Yêu cầu tạo các mã mẫu theo mức tiền đơn.
   async function createOrderExamples(programId) {
     setSubmittingVoucher(true)
     try {
@@ -769,6 +783,7 @@ export default function AdminPromotionManagement({ currentUser }) {
     }
   }
 
+  // Chuẩn hóa dữ liệu ban đầu khi mở biểu mẫu voucher.
   function prepareVoucher(voucher, mode) {
     setVoucherTarget({ voucher, mode })
     setVoucherForm({ ...voucher, code: mode === 'replace' ? '' : voucher.code,
@@ -782,6 +797,7 @@ export default function AdminPromotionManagement({ currentUser }) {
     form.querySelector('input')?.focus({ preventScroll: true })
   }
 
+  // Đưa người dùng tới phần thao tác với voucher đã chọn.
   function openVoucherPage(programId = '', type = '') {
     const scope = String(programId)
     setShowDetailModal(false)
@@ -798,6 +814,7 @@ export default function AdminPromotionManagement({ currentUser }) {
     return () => historyController.current?.abort()
   }, [showVoucherPage, voucherProgramFilter, voucherTypeFilter, voucherFilter])
 
+  // Mở thông tin xem nhanh cho voucher đang trỏ.
   function showVoucherPreview(voucher) {
     if (voucherHistory?.id !== voucher.id || voucherHistory?.error) viewVoucherOrders(voucher.id)
     if (window.matchMedia('(max-width: 1199px)').matches) {
@@ -805,6 +822,7 @@ export default function AdminPromotionManagement({ currentUser }) {
     }
   }
 
+  // Đóng phần xem nhanh của voucher.
   function closeVoucherPreview() {
     const row = voucherRowRef.current
     historyController.current?.abort()
@@ -812,6 +830,7 @@ export default function AdminPromotionManagement({ currentUser }) {
     requestAnimationFrame(() => row?.focus({ preventScroll: true }))
   }
 
+  // Lấy các đơn sử dụng mã để đối chiếu lịch sử.
   async function viewVoucherOrders(id) {
     historyController.current?.abort()
     const controller = new AbortController()
@@ -830,7 +849,9 @@ export default function AdminPromotionManagement({ currentUser }) {
     }
   }
 
+  // Chuẩn hóa nhãn trạng thái voucher cho giao diện.
   const voucherStatusLabel = voucher => voucher.archived ? 'Đã lưu trữ' : voucher.status === 'ACTIVE' ? 'Đã kích hoạt' : 'Tạm ngưng'
+  // Chuẩn hóa nhãn trạng thái chương trình cho giao diện.
   const programStatusLabel = program => program.status === 'ACTIVE' ? 'Đã kích hoạt' : program.status === 'DRAFT' ? 'Bản nháp' : 'Tạm dừng'
 
   return (

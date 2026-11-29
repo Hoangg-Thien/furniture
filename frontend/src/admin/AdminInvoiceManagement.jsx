@@ -39,6 +39,7 @@ const paymentStatuses = {
   PARTIALLY_REFUNDED: { label: 'Hoàn tiền một phần', tone: 'info' }
 }
 
+// Chuẩn hóa trạng thái thanh toán để dùng trong danh sách và chi tiết.
 function getPaymentStatus(status) {
   return Object.hasOwn(paymentStatuses, status) ? paymentStatuses[status] : { label: 'Chưa xác định', tone: 'info' }
 }
@@ -51,10 +52,12 @@ const paymentMethods = {
   MOMO: 'MoMo',
 }
 
+// Hiển thị tên phương thức thanh toán thay cho mã lưu trong DB.
 function paymentMethodLabel(method) {
   return Object.hasOwn(paymentMethods, method) ? paymentMethods[method] : 'Chưa xác định'
 }
 
+// Liệt kê, lập và in hóa đơn theo dữ liệu đơn đã hoàn tất.
 export default function AdminInvoiceManagement({ currentUser }) {
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(false)
@@ -109,6 +112,7 @@ export default function AdminInvoiceManagement({ currentUser }) {
     }
   }, [invoices, page, pageSize, searchKeyword, selectedStatus, fromDate, toDate, creatingInvoice, viewingInvoice])
 
+  // Dọn ngữ cảnh khi đóng bảng xem nhanh hóa đơn.
   function closeQuickInvoice() {
     const row = quickRowRef.current
     clearTimeout(quickTimer.current)
@@ -122,6 +126,7 @@ export default function AdminInvoiceManagement({ currentUser }) {
     window.requestAnimationFrame(() => row?.focus({ preventScroll: true }))
   }
 
+  // Mở nhanh một hóa đơn theo ID lấy từ ngữ cảnh điều hướng.
   async function showQuickInvoice(invoiceId, pin = false) {
     clearTimeout(quickTimer.current)
     if (quickPinned && !pin) return
@@ -172,6 +177,7 @@ export default function AdminInvoiceManagement({ currentUser }) {
     previewController.current?.abort()
   }, [])
 
+  // Đóng form lập hóa đơn và dọn dữ liệu đơn đang chọn.
   function closeCreate() {
     orderController.current?.abort()
     previewController.current?.abort()
@@ -198,6 +204,7 @@ export default function AdminInvoiceManagement({ currentUser }) {
   // Feedback Toast
   const [toast, setToast] = useState(null)
 
+  // Thông báo kết quả thao tác cho người đang sử dụng màn này.
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 4000)
@@ -451,11 +458,13 @@ export default function AdminInvoiceManagement({ currentUser }) {
     window.print()
   }
 
+  // Hiển thị số tiền theo đơn vị đồng Việt Nam.
   const formatVnd = (num) => {
     if (num === null || num === undefined) return '0 đ'
     return Number(num).toLocaleString('vi-VN') + ' đ'
   }
 
+  // Định dạng ngày từ dữ liệu API trước khi hiển thị.
   const formatDate = (isoStr, includeTime = true) => {
     if (!isoStr) return '---'
     const d = new Date(isoStr)
@@ -467,6 +476,7 @@ export default function AdminInvoiceManagement({ currentUser }) {
     })
   }
 
+  // Chọn cách hiển thị nhãn phương thức thanh toán.
   const getMethodBadge = (method) => method === 'CASH'
     ? <span className="inv-badge inv-badge-cash"><Banknote size={13} /> {paymentMethodLabel(method)}</span>
     : <span className="inv-badge inv-badge-default">Chứng từ cũ: {paymentMethodLabel(method)}</span>

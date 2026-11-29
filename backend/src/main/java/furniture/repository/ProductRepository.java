@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import furniture.model.ProductResponse;
 
+// Truy vấn dữ liệu hiển thị sản phẩm ở cửa hàng công khai.
 @Repository
 public class ProductRepository {
 
@@ -15,6 +16,7 @@ public class ProductRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Chỉ trả chi tiết của sản phẩm đang hoạt động.
     public java.util.Map<String, Object> findActiveDetail(long id) {
         var rows = jdbcTemplate.queryForList("""
                 SELECT p.name, p.description, p.selling_price AS price, p.image_url,
@@ -32,6 +34,7 @@ public class ProductRepository {
         return detail;
     }
 
+    // Lấy sản phẩm đang bán kèm loại, tồn và chỉ dấu ưu đãi hoặc bán chạy.
     public List<ProductResponse> findAllActiveProducts() {
         return jdbcTemplate.query("""
                 WITH sales AS (

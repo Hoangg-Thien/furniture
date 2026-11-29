@@ -15,6 +15,7 @@ const tierBenefits = {
 
 const formatSpend = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format
 
+// Chuẩn bị dữ liệu hồ sơ mà màn tài khoản đọc và chỉnh sửa.
 function useAccountProfile(userId) {
   const [profile, setProfile] = useState(undefined)
 
@@ -32,6 +33,7 @@ function useAccountProfile(userId) {
   return profile
 }
 
+// Hiển thị hạng hiện tại và tiến độ dựa trên dữ liệu hồ sơ.
 export function AccountTier({ userId }) {
   const profile = useAccountProfile(userId)
   const tier = profile?.customerTier
@@ -40,6 +42,7 @@ export function AccountTier({ userId }) {
   </span>
 }
 
+// Giải thích các mốc hạng thành viên và quyền lợi liên quan.
 export function MembershipModal({ user, onClose, onViewVouchers }) {
   const dialog = useRef(null)
   const profile = useAccountProfile(user.userId)
@@ -105,6 +108,7 @@ export function MembershipModal({ user, onClose, onViewVouchers }) {
   )
 }
 
+// Hiển thị hồ sơ và cho khách cập nhật thông tin của tài khoản đang dùng.
 export default function AccountModal({ user, onClose, onUserUpdate }) {
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -130,6 +134,7 @@ export default function AccountModal({ user, onClose, onUserUpdate }) {
     confirmPassword: '',
   })
 
+  // Tạo bản nháp từ hồ sơ hiện tại trước khi cho nhập thay đổi.
   function startEdit() {
     setForm({
       fullName: user.fullName || '',
@@ -152,6 +157,7 @@ export default function AccountModal({ user, onClose, onUserUpdate }) {
   }
 
 
+  // Đặt lại quận và phường khi khách đổi tỉnh trong hồ sơ.
   function handleAccCityChange(e) {
     const newCity = e.target.value
     setAccCity(newCity)
@@ -161,6 +167,7 @@ export default function AccountModal({ user, onClose, onUserUpdate }) {
     setForm((prev) => ({ ...prev, address: parts.join(', ') }))
   }
 
+  // Đặt lại phường khi khách đổi quận trong hồ sơ.
   function handleAccDistrictChange(e) {
     const newDist = e.target.value
     setAccDistrict(newDist)
@@ -169,6 +176,7 @@ export default function AccountModal({ user, onClose, onUserUpdate }) {
     setForm((prev) => ({ ...prev, address: parts.join(', ') }))
   }
 
+  // Lưu lựa chọn phường trong địa chỉ của bản nháp.
   function handleAccWardChange(e) {
     const newWard = e.target.value
     setAccWard(newWard)
@@ -176,6 +184,7 @@ export default function AccountModal({ user, onClose, onUserUpdate }) {
     setForm((prev) => ({ ...prev, address: parts.join(', ') }))
   }
 
+  // Cập nhật phần số nhà và tên đường của bản nháp.
   function handleStreetChange(e) {
     const newStreet = e.target.value
     setStreetDetail(newStreet)
@@ -183,12 +192,14 @@ export default function AccountModal({ user, onClose, onUserUpdate }) {
     setForm((prev) => ({ ...prev, address: parts.join(', ') }))
   }
 
+  // Thoát chế độ chỉnh và đưa form về thông tin hồ sơ.
   function cancelEdit() {
     setEditing(false)
     setErrorMsg('')
     setShowPasswordSection(false)
   }
 
+  // Cập nhật một trường trong bản nháp hồ sơ.
   function handleChange(e) {
     if (e.target.name === 'address') {
       const savedAddress = splitSavedAddress(e.target.value)
@@ -200,6 +211,7 @@ export default function AccountModal({ user, onClose, onUserUpdate }) {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }))
   }
 
+  // Gửi thông tin hồ sơ đã chỉnh qua API và báo kết quả cho màn cha.
   async function handleSave(e) {
     e.preventDefault()
     setErrorMsg('')

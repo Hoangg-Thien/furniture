@@ -33,6 +33,7 @@ import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { canProcessOrders } from '../lib/adminPermissions'
 import { productImageUrl } from '../lib/productImages'
 
+// Tra cứu và xử lý đơn qua các API quản trị.
 export default function AdminOrderManagement({ currentUser, notificationTarget }) {
   const processOrders = canProcessOrders(currentUser)
   const [orders, setOrders] = useState([])
@@ -65,6 +66,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
 
   // Toast feedback
   const [toast, setToast] = useState(null)
+  // Thông báo kết quả thao tác cho người đang sử dụng màn này.
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3500)
@@ -155,6 +157,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
 
   // Fetch orders with pagination & filters
   const latestOrderRequest = useRef(0)
+  // Gửi bộ lọc và trang hiện tại tới API, hỗ trợ làm mới nền khi đang xem danh sách.
   const fetchOrders = async (targetPage = page, targetSize = pageSize, background = false,
     { keyword = searchKeyword, start = fromDate, end = toDate } = {}) => {
     const requestId = ++latestOrderRequest.current

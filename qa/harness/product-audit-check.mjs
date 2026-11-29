@@ -1,3 +1,4 @@
+// Kiểm tra nguồn dữ liệu nhật ký và cách mở lịch sử sản phẩm.
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'

@@ -25,6 +25,7 @@ export function getApiBaseUrl() {
   return 'http://localhost:8080'
 }
 
+// Lưu hoặc xóa địa chỉ backend tùy chỉnh cho tab hiện tại.
 export function setCustomApiBaseUrl(url) {
   if (typeof window !== 'undefined') {
     if (url && url.trim()) {
@@ -48,6 +49,7 @@ export function getApiHeaders(extraHeaders = {}) {
 // Tự động can thiệp vào fetch toàn cục để đảm bảo mọi request tới ngrok luôn có header ngrok-skip-browser-warning khi dùng ngrok
 if (typeof window !== 'undefined' && window.fetch) {
   const originalFetch = window.fetch.bind(window)
+  // Tự gắn phiên đúng loại vào các API cùng backend và xử lý khi phiên hết hạn.
   window.fetch = async function (resource, init = {}) {
     let target
     let authenticatedAdminRequest = false

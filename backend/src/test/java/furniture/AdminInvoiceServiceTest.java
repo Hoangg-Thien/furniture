@@ -39,6 +39,7 @@ import furniture.repository.AdminOrderRepository;
 import furniture.repository.AdminStaffRepository;
 import furniture.service.AdminInvoiceService;
 
+// Kiểm tra điều kiện lập chứng từ và tổng tiền đơn đã chốt.
 @ExtendWith(MockitoExtension.class)
 class AdminInvoiceServiceTest {
 

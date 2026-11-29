@@ -1,3 +1,4 @@
+/* Định kiểu màn đăng nhập dành cho quản trị và nhân viên. */
 .admin-login-wrapper {
   --login-ink: #263e33;
   --login-muted: #667368;

@@ -18,6 +18,7 @@ import furniture.model.admin.customer.CustomerTableItemDto;
 import furniture.model.admin.customer.UpdateCustomerRequest;
 import furniture.repository.AdminCustomerRepository;
 
+// Điều phối tra cứu hồ sơ, đơn và dữ liệu giỏ của khách trong quản trị.
 @Service
 public class AdminCustomerService {
 
@@ -27,11 +28,13 @@ public class AdminCustomerService {
         this.adminCustomerRepository = adminCustomerRepository;
     }
 
+    // Truy vấn danh sách khách theo bộ lọc và trang hiện tại.
     public PageResponse<CustomerTableItemDto> getCustomers(
             String keyword, String tier, BigDecimal minSpent, BigDecimal maxSpent, int page, int size) {
         return adminCustomerRepository.searchCustomers(keyword, tier, minSpent, maxSpent, page, size);
     }
 
+    // Ghép hồ sơ, thống kê mua hàng, các đơn và dòng giỏ cho màn chi tiết.
     public CustomerDetailResponse getCustomerDetail(Long customerId) {
         if (customerId == null) {
             throw new IllegalArgumentException("ID khách hàng không hợp lệ");
@@ -66,6 +69,7 @@ public class AdminCustomerService {
                 orders, cartItems);
     }
 
+    // Kiểm tra dữ liệu hồ sơ và email trùng trước khi cập nhật.
     @Transactional
     public void updateCustomerProfile(Long customerId, UpdateCustomerRequest req) {
         if (customerId == null) {
@@ -94,6 +98,7 @@ public class AdminCustomerService {
         adminCustomerRepository.updateCustomer(customerId, req.fullName().trim(), phone, newEmail, address);
     }
 
+    // Lấy dữ liệu theo bộ lọc để dựng tệp xuất khách hàng.
     public List<CustomerTableItemDto> getAllCustomersForExport(
             String keyword, String tier, BigDecimal minSpent, BigDecimal maxSpent) {
         // Xuất tối đa 5000 bản ghi

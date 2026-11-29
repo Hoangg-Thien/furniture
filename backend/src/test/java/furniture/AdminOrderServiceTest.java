@@ -32,6 +32,7 @@ import furniture.repository.AdminOrderRepository;
 import furniture.service.AdminOrderService;
 import furniture.service.AdminInvoiceService;
 
+// Kiểm tra chuyển trạng thái quản trị, hủy và hoàn lại tồn.
 @ExtendWith(MockitoExtension.class)
 class AdminOrderServiceTest {
 

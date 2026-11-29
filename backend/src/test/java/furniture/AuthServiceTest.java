@@ -16,6 +16,7 @@ import furniture.repository.VoucherRepository;
 import furniture.service.AuthService;
 import furniture.util.PasswordUtil;
 
+// Kiểm tra xác thực, đăng ký và hồ sơ khách.
 class AuthServiceTest {
     @Test
     void registrationRejectsMissingContactDetailsBeforeWritingAnyData() {

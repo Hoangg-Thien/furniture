@@ -3,6 +3,7 @@ package furniture.model.admin.promotion;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+// Cấu hình và trạng thái của voucher trả về cho khu quản trị.
 public record VoucherDto(
         Long id,
         Long promotionProgramId,

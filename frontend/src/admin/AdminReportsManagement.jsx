@@ -17,6 +17,7 @@ import {
   Wallet
 } from 'lucide-react'
 
+// Đổi mốc ngày để các bộ lọc báo cáo dùng ngày lịch Việt Nam.
 function reportDate(now, daysAgo = 0) {
   const date = new Date(now + 7 * 60 * 60 * 1000)
   date.setUTCDate(date.getUTCDate() - daysAgo)
@@ -28,11 +29,13 @@ const reportPeriods = {
   today: 'Hôm nay', '7days': '7 ngày qua', '30days': '30 ngày qua', custom: 'Tùy chọn ngày'
 }
 
+// Chuẩn bị khoảng thời gian mặc định khi mở báo cáo.
 function currentReportFilters() {
   const [year, month] = reportDate(Date.now()).split('-')
   return { preset: 'quarter', year, month, quarter: String(Math.ceil(Number(month) / 3)) }
 }
 
+// Tạo cặp ngày đưa vào truy vấn theo kiểu lọc hiện tại.
 function reportRange(filters, now = Date.now()) {
   const { preset, year, month, quarter } = filters
   if (preset === 'custom') return { preset, fromDate: filters.fromDate, toDate: filters.toDate, label: 'Khoảng ngày tùy chọn' }
@@ -57,6 +60,7 @@ function reportRange(filters, now = Date.now()) {
   return { preset, fromDate, toDate: fromDate <= toDate && toDate < periodEnd ? toDate : periodEnd, label }
 }
 
+// Nhóm điểm dữ liệu theo đơn vị thời gian của biểu đồ.
 function groupCalendarTrend(points, fromDate, toDate, monthsPerGroup) {
   if (!points.length) return points
   const firstMonth = Number(fromDate.slice(5, 7))
@@ -77,8 +81,10 @@ function groupCalendarTrend(points, fromDate, toDate, monthsPerGroup) {
   return groups
 }
 
+// Định dạng mốc thời gian để hiện trong báo cáo.
 const displayReportDate = date => date.split('-').reverse().join('/')
 
+// Hiện biểu đồ, doanh thu, tồn kho, voucher và chức năng xuất Excel.
 export default function AdminReportsManagement() {
   // Bộ lọc thời gian
   const [filters, setFilters] = useState(currentReportFilters)
@@ -108,8 +114,10 @@ export default function AdminReportsManagement() {
   const [hoveredTrendPoint, setHoveredTrendPoint] = useState(null)
   const [exporting, setExporting] = useState(false)
 
+  // Thay đổi giá trị lọc đang nhập trước khi áp dụng.
   const updateFilter = (key, value) => setFilters(current => ({ ...current, [key]: value }))
 
+  // Xác nhận khoảng thời gian để tải bộ dữ liệu mới.
   function applyReportFilters(event) {
     event.preventDefault()
     if (invalidRange) return
@@ -120,6 +128,7 @@ export default function AdminReportsManagement() {
   // Tải dữ liệu từ Backend
   useEffect(() => {
     const controller = new AbortController()
+    // Gọi các endpoint thống kê và cập nhật kết quả của kỳ đã chọn.
     async function loadData() {
       setLoading(true)
       setError('')

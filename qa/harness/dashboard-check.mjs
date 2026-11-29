@@ -1,3 +1,4 @@
+// Kiểm tra dữ liệu và bố cục của trang tổng quan quản trị.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'

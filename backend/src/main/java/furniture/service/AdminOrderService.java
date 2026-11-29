@@ -15,6 +15,7 @@ import furniture.model.admin.order.OrderStatusCountDto;
 import furniture.model.admin.order.OrderSummaryDto;
 import furniture.repository.AdminOrderRepository;
 
+// Áp dụng các điều kiện chuyển trạng thái cho đơn ở khu vực quản trị.
 @Service
 public class AdminOrderService {
 
@@ -27,6 +28,7 @@ public class AdminOrderService {
         this.adminOrderRepository = adminOrderRepository;
     }
 
+    // Chuyển bộ lọc, thời gian và phân trang sang truy vấn danh sách đơn.
     public PageResponse<OrderSummaryDto> getOrders(
             String search,
             String status,
@@ -37,6 +39,7 @@ public class AdminOrderService {
         return adminOrderRepository.findOrders(search, status, fromDate, toDate, page, size);
     }
 
+    // Báo lỗi nếu mã đơn không tồn tại trong lúc mở chi tiết hoặc đổi trạng thái.
     public OrderDetailDto getOrderDetail(Long id) {
         OrderDetailDto detail = adminOrderRepository.findDetailById(id);
         if (detail == null) {
@@ -45,10 +48,12 @@ public class AdminOrderService {
         return detail;
     }
 
+    // Lấy số đơn theo trạng thái để cập nhật bộ đếm trên trang quản trị.
     public OrderStatusCountDto getStatusCounts() {
         return adminOrderRepository.countByStatus();
     }
 
+    // Khóa đơn PENDING, kiểm tra nhân viên phụ trách rồi chuyển sang CONFIRMED.
     @Transactional
     public void confirmOrder(Long orderId, ConfirmOrderRequest req) {
         adminOrderRepository.lockOrder(orderId);
@@ -66,6 +71,7 @@ public class AdminOrderService {
         adminOrderRepository.updateStatusAndStaff(orderId, "CONFIRMED", targetStaffId);
     }
 
+    // Khóa đơn, kiểm tra lý do và trạng thái, rồi hoàn tồn và lượt voucher nếu cần.
     @Transactional
     public void cancelOrder(Long orderId, CancelOrderRequest req) {
         adminOrderRepository.lockOrder(orderId);
@@ -99,6 +105,7 @@ public class AdminOrderService {
         adminOrderRepository.updateStatus(orderId, "CANCELLED");
     }
 
+    // Chỉ chấp nhận bắt đầu vận chuyển khi truy vấn chuyển được đơn CONFIRMED.
     @Transactional
     public void shipOrder(Long orderId) {
         if (adminOrderRepository.shipOrder(orderId) != 1) {
@@ -106,6 +113,7 @@ public class AdminOrderService {
         }
     }
 
+    // Chuyển đơn SHIPPING sang COMPLETED và ghi hóa đơn COD trong cùng transaction.
     @Transactional
     public void completeOrder(Long orderId) {
         adminOrderRepository.lockOrder(orderId);
@@ -117,6 +125,7 @@ public class AdminOrderService {
 
         adminOrderRepository.updateStatus(orderId, "COMPLETED");
         // shortcut: checkout only supports COD; use the stored payment method when adding other methods.
+        // Ghi hóa đơn ngay trong transaction đang xác nhận giao và thu tiền.
         adminInvoiceService.recordCompletedInvoice(getOrderDetail(orderId), "CASH", order.staffId(),
                 "Đã xác nhận giao hàng thành công và thu đủ tiền COD.");
     }

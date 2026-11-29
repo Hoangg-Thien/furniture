@@ -19,6 +19,7 @@ import furniture.model.admin.customer.CustomerCartItemDto;
 import furniture.model.admin.customer.CustomerOrderDto;
 import furniture.model.admin.customer.CustomerTableItemDto;
 
+// SQL hồ sơ khách, giỏ theo dữ liệu DB và thống kê đơn mua.
 @Repository
 public class AdminCustomerRepository {
 
@@ -28,6 +29,7 @@ public class AdminCustomerRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Lọc và phân trang khách sau khi tổng hợp chỉ số đơn hàng theo khách.
     public PageResponse<CustomerTableItemDto> searchCustomers(
             String keyword, String tier, BigDecimal minSpent, BigDecimal maxSpent, int page, int size) {
 
@@ -130,6 +132,7 @@ public class AdminCustomerRepository {
         return new PageResponse<>(content, page, size, totalElements, totalPages, isFirst, isLast);
     }
 
+    // Lấy hồ sơ một khách cùng thống kê mua hàng.
     public Optional<Map<String, Object>> findCustomerByIdWithStats(Long customerId) {
         String sql = """
                 SELECT c.id, c.user_id, u.username, c.full_name, c.phone, c.email, c.address,
@@ -151,6 +154,7 @@ public class AdminCustomerRepository {
         return Optional.of(rows.get(0));
     }
 
+    // Lấy đơn gắn với khách để mở chi tiết hồ sơ.
     public List<CustomerOrderDto> findOrdersByCustomerId(Long customerId) {
         String ordersSql = """
                 SELECT o.id, to_char(o.order_date, 'YYYY-MM-DD HH24:MI:SS') AS order_date,
@@ -198,6 +202,7 @@ public class AdminCustomerRepository {
         return result;
     }
 
+    // Đọc các dòng từ carts và cart_items thuộc hồ sơ khách.
     public List<CustomerCartItemDto> findCartItemsByCustomerId(Long customerId) {
         String sql = """
                 SELECT ci.product_id, p.name AS product_name, p.unit AS product_unit,
@@ -222,6 +227,7 @@ public class AdminCustomerRepository {
         }, customerId);
     }
 
+    // Phát hiện email trùng với hồ sơ khách khác.
     public int countByEmailExcludingCustomerId(String email, Long customerId) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.customers WHERE LOWER(email) = LOWER(?) AND id != ?",
@@ -231,6 +237,7 @@ public class AdminCustomerRepository {
         return count != null ? count : 0;
     }
 
+    // Lưu các trường hồ sơ quản trị được phép sửa.
     public int updateCustomer(Long customerId, String fullName, String phone, String email, String address) {
         return jdbcTemplate.update(
                 "UPDATE public.customers SET full_name = ?, phone = ?, email = ?, address = ? WHERE id = ?",

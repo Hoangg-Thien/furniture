@@ -28,6 +28,7 @@ import furniture.repository.ProductAuditRepository;
 import furniture.service.AdminProductService;
 import furniture.service.FileStorageService;
 
+// Kiểm tra nhật ký sản phẩm và hành vi trong transaction.
 class ProductAuditTest {
     private EmbeddedDatabase database;
     private JdbcTemplate jdbc;

@@ -1,3 +1,4 @@
+// Chạy nhóm kiểm thử HTTP và chuẩn bị dữ liệu cho các kịch bản QA tiếp theo.
 import { adminApiHeaders } from './admin-auth.mjs'
 import fs from 'node:fs'
 const base = 'http://127.0.0.1:18080'

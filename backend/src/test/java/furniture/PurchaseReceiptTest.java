@@ -27,6 +27,7 @@ import furniture.service.AdminSupplierService;
 import furniture.service.ReceiptInspectionService;
 import furniture.model.admin.AdminIdentity;
 
+// Kiểm tra trạng thái phiếu nhập và cập nhật tồn.
 class PurchaseReceiptTest {
     private EmbeddedDatabase database;
     private JdbcTemplate jdbc;

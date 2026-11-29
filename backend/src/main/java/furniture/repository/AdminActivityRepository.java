@@ -5,12 +5,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import furniture.model.admin.AdminActivityDto;
 
+// SQL thông báo hoạt động hiển thị ở thanh quản trị.
 @Repository
 public class AdminActivityRepository {
     private final JdbcTemplate jdbc;
 
     public AdminActivityRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
+    // Lưu người thực hiện, module, mã bản ghi và nội dung thông báo.
     public void record(Long actorUserId, String module, Long recordId, String title) {
         jdbc.update("""
                 INSERT INTO public.admin_activity_notifications (actor_user_id, actor_username, module, record_id, title)

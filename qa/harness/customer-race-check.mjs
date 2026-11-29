@@ -1,3 +1,4 @@
+// Kiểm tra dữ liệu hiển thị khi nhiều request hồ sơ khách trả về khác thứ tự.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { createServer } from '../../frontend/node_modules/vite/dist/node/index.js'

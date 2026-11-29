@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { getApiBaseUrl } from '../lib/apiConfig'
 
+// Hiện danh mục nội thất cùng số liệu sản phẩm và thao tác quản trị.
 export default function AdminCategoryManagement() {
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
@@ -50,6 +51,7 @@ export default function AdminCategoryManagement() {
 
   // Toast Feedback
   const [toast, setToast] = useState(null)
+  // Thông báo kết quả thao tác cho người đang sử dụng màn này.
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3500)
@@ -86,9 +88,11 @@ export default function AdminCategoryManagement() {
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const dialog = document.querySelector('.admin-category-management [role="dialog"]')
+    // Lấy các phần tử có thể nhận tiêu điểm trong hộp thoại.
     const focusable = () => [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)')]
     const initialFocus = dialog.querySelector('input[type="text"]') || focusable()[0]
     initialFocus?.focus()
+    // Điều khiển Tab và Escape để giữ thao tác bàn phím trong modal.
     function handleKey(event) {
       if (event.key === 'Escape' && dialog.getAttribute('aria-busy') !== 'true') {
         setShowModal(false)
@@ -112,6 +116,7 @@ export default function AdminCategoryManagement() {
     }
   }, [modalOpen])
 
+  // Xóa từ khóa và điều kiện lọc của trang danh mục.
   function handleResetSearch() {
     setSearchKeyword('')
     setSelectedStatus('ALL')
@@ -197,6 +202,7 @@ export default function AdminCategoryManagement() {
     setShowToggleModal(true)
   }
 
+  // Gửi thay đổi trạng thái kèm lựa chọn đồng bộ sản phẩm.
   async function handleToggleSubmit() {
     if (!togglingCategory) return
 
@@ -229,6 +235,7 @@ export default function AdminCategoryManagement() {
     setShowDeleteModal(true)
   }
 
+  // Gửi lệnh xóa và hiển thị lỗi nếu backend còn ràng buộc dữ liệu.
   async function handleDeleteSubmit() {
     if (!deletingCategory) return
 

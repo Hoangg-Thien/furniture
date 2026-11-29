@@ -1,3 +1,4 @@
+// Bổ sung các case API dùng chung môi trường và fixture QA.
 import { adminApiHeaders } from './admin-auth.mjs'
 import fs from 'node:fs'
 const f = JSON.parse(fs.readFileSync(new URL('../artifacts/fixtures.json', import.meta.url)))

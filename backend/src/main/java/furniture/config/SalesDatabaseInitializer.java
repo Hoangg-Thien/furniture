@@ -18,6 +18,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
+// Nạp lược đồ và các bản cập nhật SQL khi backend khởi động.
 @Component
 @Order(1)
 public class SalesDatabaseInitializer implements CommandLineRunner {
@@ -29,6 +30,7 @@ public class SalesDatabaseInitializer implements CommandLineRunner {
         this.dataSource = dataSource;
     }
 
+    // Kiểm tra bảng hiện có để chọn khởi tạo dữ liệu mẫu hoặc chỉ bổ sung schema.
     @Override
     public void run(String... args) {
         try (Connection conn = dataSource.getConnection();

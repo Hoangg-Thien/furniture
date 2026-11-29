@@ -1,3 +1,4 @@
+// Kiểm tra biểu mẫu đăng nhập quản trị trên nhiều kích thước.
 import assert from 'node:assert/strict'
 import { mockAdminSession } from './admin-auth.mjs'
 import { fileURLToPath } from 'node:url'

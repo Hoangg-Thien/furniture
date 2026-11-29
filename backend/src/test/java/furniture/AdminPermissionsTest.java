@@ -45,6 +45,7 @@ import furniture.service.AuthService;
 import furniture.service.FileStorageService;
 import furniture.util.PasswordUtil;
 
+// Kiểm tra quyền API theo vai trò và loại nhân viên.
 class AdminPermissionsTest {
     private EmbeddedDatabase database;
     private JdbcTemplate jdbc;

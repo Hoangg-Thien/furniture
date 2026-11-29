@@ -36,6 +36,7 @@ import furniture.repository.AdminProductRepository;
 import furniture.repository.AdminPromotionRepository;
 import furniture.service.AdminPromotionService;
 
+// Kiểm tra cấu hình chương trình và vòng đời voucher.
 @ExtendWith(MockitoExtension.class)
 class AdminPromotionServiceTest {
 

@@ -1,5 +1,6 @@
 import { getApiBaseUrl } from './apiConfig.js'
 
+// Tạo liên kết xem đơn, đặt quyền truy cập của khách vãng lai trong URL fragment.
 export function getOrderUrl(order) {
   const id = order.orderNumber || order.orderCode || order.orderId || order.id
   return `/order-success?id=${encodeURIComponent(id)}${order.guestToken ? `#token=${encodeURIComponent(order.guestToken)}` : ''}`
@@ -78,6 +79,7 @@ export async function createOrder({
   }
 }
 
+// Gửi giỏ sang API báo giá rồi kiểm tra các trường tiền và ưu đãi trong phản hồi.
 export async function previewOrder(items, voucherId, signal, preferProductDiscounts = false) {
   const response = await fetch(`${getApiBaseUrl()}/api/orders/preview`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
@@ -98,6 +100,7 @@ export async function previewOrder(items, voucherId, signal, preferProductDiscou
   return data
 }
 
+// Lấy lịch sử mua theo mã khách đang đăng nhập.
 export async function fetchOrders(customerId) {
   if (!customerId) return { orders: [], error: 'Vui lòng đăng nhập để xem đơn hàng.' }
   const apiBaseUrl = getApiBaseUrl()
@@ -117,6 +120,7 @@ export async function fetchOrders(customerId) {
   return { orders: [], error: 'Không tải được đơn hàng mới nhất.' }
 }
 
+// Đọc chi tiết một đơn và đính kèm token nếu là liên kết khách vãng lai.
 export async function fetchOrderById(id, guestToken, signal) {
   const apiBaseUrl = getApiBaseUrl()
   let queryId = id
@@ -139,6 +143,7 @@ export async function fetchOrderById(id, guestToken, signal) {
   return { order: null, items: [], error: 'Không tìm thấy đơn hàng' }
 }
 
+// Gửi lệnh hủy theo mã đơn cùng token khách vãng lai khi có.
 export async function cancelOrderApi(id, guestToken) {
   const apiBaseUrl = getApiBaseUrl()
   let queryId = id

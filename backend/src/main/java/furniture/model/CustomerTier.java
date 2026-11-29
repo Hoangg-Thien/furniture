@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 
+// Các ngưỡng giá trị mua dùng để xác định hạng thành viên.
 public enum CustomerTier {
     NEW(0),
     SILVER(10_000_000),

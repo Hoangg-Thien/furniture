@@ -1,3 +1,4 @@
+/* Định kiểu màn hóa đơn và nội dung in theo khổ chứng từ. */
 .inv-review-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .inv-invoice-list { min-width: 0; }
 .inv-invoice-list .admin-table :is(th, td):nth-child(-n+5) { padding-inline: 8px; }

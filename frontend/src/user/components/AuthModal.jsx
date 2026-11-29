@@ -5,6 +5,7 @@ import { getAllProvinces, VIETNAM_LOCATIONS } from '../lib/vietnamLocations'
 
 const provinces = getAllProvinces()
 
+// Chứa form đăng nhập và đăng ký dùng cho tài khoản khách.
 export default function AuthModal({ onClose, onAuthSuccess }) {
   const [mode, setMode] = useState('login') // 'login' | 'register'
   const [loading, setLoading] = useState(false)
@@ -29,6 +30,7 @@ export default function AuthModal({ onClose, onAuthSuccess }) {
   const request = useRef(null)
   useEffect(() => () => request.current?.abort(), [])
 
+  // Xóa dữ liệu và lỗi cũ khi người dùng chuyển chế độ form.
   function resetForm() {
     setError('')
     setSuccess('')
@@ -45,6 +47,7 @@ export default function AuthModal({ onClose, onAuthSuccess }) {
     setOtherWard('')
   }
 
+  // Kiểm tra biểu mẫu rồi gọi API đăng nhập hoặc đăng ký theo chế độ.
   async function handleSubmit(e) {
     e.preventDefault()
     if (request.current) return

@@ -30,8 +30,10 @@ import {
   createVoucherApi,
 } from '../../lib/vouchers'
 
+// Định dạng tiền theo kiểu hiển thị tiếng Việt.
 const formatPrice = (price) => `${new Intl.NumberFormat('vi-VN').format(price || 0)}₫`
 
+// Hiển thị ví voucher và các thao tác mà người dùng hiện tại được phép thực hiện.
 export default function VouchersModal({
   onClose,
   currentUser,
@@ -92,6 +94,7 @@ export default function VouchersModal({
 
   useEffect(() => { dialog.current.showModal() }, [])
 
+  // Đóng ví và đồng bộ trạng thái mở với component cha.
   const closeWallet = () => dialog.current.close()
 
   // Xử lý áp dụng voucher ngay

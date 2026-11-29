@@ -22,6 +22,7 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { adminErrorMessage, accountRoleLabel } from './adminDisplay'
 
+// Quản lý tài khoản đăng nhập, trạng thái và đặt lại mật khẩu.
 export default function AdminUserManagement({ currentUser }) {
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(false)
@@ -60,6 +61,7 @@ export default function AdminUserManagement({ currentUser }) {
   // Toast feedback
   const [toast, setToast] = useState(null)
 
+  // Thông báo kết quả thao tác cho người đang sử dụng màn này.
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     setTimeout(() => {
@@ -124,6 +126,7 @@ export default function AdminUserManagement({ currentUser }) {
     return () => clearTimeout(timer)
   }, [searchKeyword, selectedRole, selectedStatus, pageSize])
 
+  // Tải dữ liệu tương ứng với trang mới người dùng chọn.
   const handlePageChange = (newPage) => {
     if (newPage >= 0 && newPage < totalPages) {
       loadUsers(newPage, pageSize)
@@ -279,6 +282,7 @@ export default function AdminUserManagement({ currentUser }) {
     }
   }
 
+  // Sao chép giá trị vừa tạo khi người quản trị yêu cầu.
   const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text)
     setResetCopied(true)

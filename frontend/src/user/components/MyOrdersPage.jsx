@@ -20,6 +20,7 @@ import { productImageUrl } from '../../lib/productImages'
 
 const EMPTY_PRODUCTS = []
 
+// Định dạng tiền theo kiểu hiển thị tiếng Việt.
 const formatPrice = (price) => `${new Intl.NumberFormat('vi-VN').format(price || 0)}₫`
 
 const TABS = [
@@ -31,6 +32,7 @@ const TABS = [
   { id: 'CANCELLED', label: 'Đã hủy' },
 ]
 
+// Khôi phục ảnh dòng đơn qua dữ liệu API hoặc danh mục hiện tại.
 const resolveItemImage = (it, catalogProducts = []) => {
   if (!it) return ''
 
@@ -67,6 +69,7 @@ const resolveItemImage = (it, catalogProducts = []) => {
   return ''
 }
 
+// Đưa dữ liệu API về cấu trúc mà danh sách và chi tiết đơn có thể dùng chung.
 function normalizeOrders(rawList = [], currentUser = null, catalogProducts = []) {
   if (!Array.isArray(rawList)) return []
   return rawList
@@ -126,6 +129,7 @@ function normalizeOrders(rawList = [], currentUser = null, catalogProducts = [])
     .filter(Boolean)
 }
 
+// Hiển thị lịch sử và các thao tác xem, hủy hoặc mua lại cho khách đăng nhập.
 export default function MyOrdersPage({
   onClose,
   currentUser,
@@ -146,6 +150,7 @@ export default function MyOrdersPage({
     if (!currentUser?.customerId) return
     let cancelled = false
     let fetching = false
+    // Nạp lịch sử từ API và làm mới khi trang còn hoạt động.
     async function loadOrders(initial = false) {
       if (fetching) return
       fetching = true
@@ -204,6 +209,7 @@ export default function MyOrdersPage({
     ))
   }
 
+  // Đổi trạng thái lưu trong dữ liệu thành nhãn trực quan của đơn.
   const renderStatusBadge = (status) => {
     switch (status) {
       case 'PENDING':

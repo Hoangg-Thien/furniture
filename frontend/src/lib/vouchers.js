@@ -1,5 +1,6 @@
 import { getApiBaseUrl } from './apiConfig.js'
 
+// Đọc mã khách nếu voucher theo quy ước gắn cho một khách cụ thể.
 export function parseVoucherCustomerId(code) {
   const value = code.trim()
   if (!value) return null
@@ -153,11 +154,13 @@ export const MEMBERSHIP_MILESTONES = {
 export const VIP_TIER_LABELS = Object.fromEntries(Object.entries(MEMBERSHIP_MILESTONES)
   .map(([tier, { label, millions }]) => [tier, `${label} (từ ${millions} triệu)`]))
 
+// Đổi mã hạng thành mã voucher thành viên tương ứng.
 export function memberVoucherCode(tier) {
   const label = MEMBERSHIP_MILESTONES[tier]?.label
   return label ? `UUDAI${label.normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toUpperCase()}` : ''
 }
 
+// Nhận diện mã thuộc nhóm mặc định của hệ thống.
 export function isDefaultVoucherCode(code) {
   return Object.keys(MEMBERSHIP_MILESTONES).some(tier => memberVoucherCode(tier) === code?.trim().toUpperCase())
 }

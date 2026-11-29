@@ -32,6 +32,7 @@ import furniture.model.admin.statistics.VoucherReportDto;
 import furniture.repository.AdminStatisticsRepository;
 import furniture.service.AdminStatisticsService;
 
+// Kiểm tra điều kiện thời gian và xử lý báo cáo.
 @ExtendWith(MockitoExtension.class)
 class AdminStatisticsServiceTest {
 

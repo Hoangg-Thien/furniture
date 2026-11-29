@@ -1,18 +1,22 @@
 const CART_KEY = 'furniture_cart'
 export const CART_TIMEOUT_MS = 5 * 60 * 1000
 
+// Chọn khóa giỏ riêng theo khách để tránh trộn các tài khoản.
 export function cartStorageKey(customerId) {
   return customerId == null ? CART_KEY : `${CART_KEY}:${customerId}`
 }
 
+// Lấy hạn giỏ tương thích với hàm đọc giỏ mặc định.
 export function loadCartExpiresAt() {
   return readCart().expiresAt
 }
 
+// Chỉ dùng giá trị tồn là số nguyên không âm để giới hạn số lượng chọn.
 export function getProductStock(product) {
   return Number.isSafeInteger(product?.quantity) && product.quantity >= 0 ? product.quantity : 0
 }
 
+// Giữ các dòng còn bán và giảm số lượng vượt tồn hiện có.
 export function limitCartToStock(cart, products) {
   const limited = {}
   for (const product of products) {
@@ -23,10 +27,12 @@ export function limitCartToStock(cart, products) {
     && Object.entries(limited).every(([id, quantity]) => cart[id] === quantity) ? cart : limited
 }
 
+// Lấy riêng các dòng từ cấu trúc giỏ mặc định.
 export function loadCart() {
   return readCart().items
 }
 
+// Đọc đúng loại bộ nhớ, kiểm tra hạn và loại các dòng có dữ liệu sai.
 export function readCart(key = CART_KEY) {
   try {
     const storage = key === CART_KEY ? sessionStorage : localStorage
@@ -52,6 +58,7 @@ export function readCart(key = CART_KEY) {
   }
 }
 
+// Lưu giỏ và hạn vào bộ nhớ phù hợp với khách vãng lai hoặc khách đăng nhập.
 export function saveCart(cart, expiresAt = Date.now() + CART_TIMEOUT_MS, key = CART_KEY) {
   try {
     const storage = key === CART_KEY ? sessionStorage : localStorage

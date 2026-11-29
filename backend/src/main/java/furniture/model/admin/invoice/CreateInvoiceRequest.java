@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+// Dữ liệu xác nhận lập hóa đơn từ đơn hàng đã hoàn tất.
 public record CreateInvoiceRequest(
         @NotNull(message = "Mã đơn hàng không được để trống")
         Long orderId,

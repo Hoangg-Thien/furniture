@@ -4,6 +4,7 @@ const obsoleteLocalKeys = new Set([
   'funi_last_order', 'nep_last_order', 'funi_orders_history', 'nep_orders_history', 'funi_admin_active_module',
 ])
 
+// Dọn các khóa bộ nhớ cũ không còn dùng trong cơ chế phiên và checkout hiện tại.
 export function clearLegacyBrowserData() {
   try {
     for (const key of Object.keys(localStorage)) {

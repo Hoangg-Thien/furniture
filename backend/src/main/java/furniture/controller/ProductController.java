@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import furniture.model.ProductResponse;
 import furniture.service.ProductService;
 
+// API danh sách và chi tiết sản phẩm công khai.
 @RestController
 @RequestMapping("/api/products")
 @CrossOrigin(origins = "*")
@@ -23,12 +24,14 @@ public class ProductController {
         this.productService = productService;
     }
 
+    // GET /api/products/{id} — Trả dữ liệu chi tiết hoặc phản hồi lỗi nếu không tìm thấy sản phẩm.
     @GetMapping("/{id}")
     public ResponseEntity<?> getDetail(@org.springframework.web.bind.annotation.PathVariable long id) {
         var detail = productService.getDetail(id);
         return detail == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(detail);
     }
 
+    // GET /api/products — Trả danh sách sản phẩm theo phạm vi truy vấn của màn hình.
     @GetMapping
     public ResponseEntity<?> getProducts() {
         try {

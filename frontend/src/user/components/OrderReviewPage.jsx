@@ -38,6 +38,7 @@ import { FREE_SHIP_THRESHOLD, estimateShippingFee, voucherDiscount, suggestedVou
 import { CART_TIMEOUT_MS } from '../lib/cart'
 import { getAllProvinces, getDistricts, getWards, splitSavedAddress } from '../lib/vietnamLocations'
 
+// Định dạng tiền theo kiểu hiển thị tiếng Việt.
 const formatPrice = (price) => `${new Intl.NumberFormat('vi-VN').format(price)}₫`
 
 // Chỉ hỗ trợ COD
@@ -47,6 +48,7 @@ const PAYMENT_METHOD = {
   desc: 'Trả tiền mặt trực tiếp cho shipper khi nhận được hàng. Không cần thanh toán trước.',
 }
 
+// Hiện các bước giao hàng, xác nhận và kết quả của checkout.
 function StepIndicator({ step }) {
   const steps = [
     { id: 1, label: 'Thông tin giao hàng' },
@@ -70,6 +72,7 @@ function StepIndicator({ step }) {
   )
 }
 
+// Hiển thị từng dòng hàng và số tiền lấy từ báo giá đang áp dụng.
 function OrderSummary({
   cartItems,
   cart,
@@ -385,6 +388,7 @@ function OrderSummary({
   )
 }
 
+// Điều phối thông tin nhận, báo giá, đặt COD và theo dõi kết quả.
 export default function OrderReviewPage({
   cartItems,
   cart,
@@ -497,6 +501,7 @@ export default function OrderReviewPage({
   const districts = useMemo(() => getDistricts(form.city), [form.city])
   const wards = useMemo(() => getWards(form.city, form.district), [form.city, form.district])
 
+  // Đặt lại cấp địa chỉ thấp hơn khi đổi tỉnh hoặc thành phố.
   function handleCitySelect(e) {
     const selectedCity = e.target.value
     setForm((prev) => ({
@@ -508,6 +513,7 @@ export default function OrderReviewPage({
     if (errors.city) setErrors((prev) => ({ ...prev, city: '' }))
   }
 
+  // Đặt lại phường hoặc xã khi đổi quận hoặc huyện.
   function handleDistrictSelect(e) {
     const selectedDistrict = e.target.value
     setForm((prev) => ({
@@ -518,6 +524,7 @@ export default function OrderReviewPage({
     if (errors.district) setErrors((prev) => ({ ...prev, district: '' }))
   }
 
+  // Cập nhật phường hoặc xã cho địa chỉ nhận hàng.
   function handleWardSelect(e) {
     const selectedWard = e.target.value
     setForm((prev) => ({
@@ -526,6 +533,7 @@ export default function OrderReviewPage({
     }))
   }
 
+  // Điền lại thông tin giao hàng từ hồ sơ khi khách chọn dùng mặc định.
   function handleToggleDefaultInfo(checked) {
     setUseDefaultAccountInfo(checked)
     if (checked && currentUser) {
@@ -570,6 +578,7 @@ export default function OrderReviewPage({
     const controller = new AbortController()
     const { items, voucherId, preferProductDiscounts: productOnly } = JSON.parse(quoteKey)
     setQuoteState({ key: quoteKey })
+    // Báo giá từ backend được dùng để hiển thị tiền và xác nhận ở lần gửi đơn chính thức.
     previewOrder(items, voucherId, controller.signal, productOnly).then(result => {
       if (!controller.signal.aborted) setQuoteState({ key: quoteKey, quote: result })
     }).catch(error => {
@@ -628,6 +637,7 @@ export default function OrderReviewPage({
   // Tải danh sách voucher đang hoạt động từ backend
   useEffect(() => {
     let isMounted = true
+    // Lấy các voucher khả dụng để khách chọn trước khi xác nhận.
     async function loadVouchers() {
       try {
         const res = await fetchActiveVouchers()
@@ -707,6 +717,7 @@ export default function OrderReviewPage({
     setPromotionNotice('product')
   }
 
+  // Gỡ voucher đang dùng và yêu cầu tính lại tiền.
   function handleRemoveVoucher() {
     setUserDismissedVoucher(true)
     setPreferProductDiscounts(true)
@@ -724,6 +735,7 @@ export default function OrderReviewPage({
     return handleApplyVoucher(voucher.code)
   }
 
+  // Đóng màn checkout và cập nhật trạng thái thông qua component cha.
   function handleClose() {
     if (window.location.pathname.includes('/order-success')) {
       window.history.pushState({}, '', window.location.origin + '/')
@@ -731,6 +743,7 @@ export default function OrderReviewPage({
     onClose?.()
   }
 
+  // Sao chép thông tin được chọn để khách có thể lưu hoặc chia sẻ.
   function handleCopyCode(code) {
     if (!code) return
     if (navigator?.clipboard?.writeText) {
@@ -745,6 +758,7 @@ export default function OrderReviewPage({
     }
   }
 
+  // Đổi trạng thái đơn đang hiển thị sau khi API hủy thành công.
   function handleOrderCancelled() {
     setPendingCancelOrder(null)
     setCancelSuccessMsg('Đã hủy đơn hàng thành công theo yêu cầu của bạn.')
@@ -752,6 +766,7 @@ export default function OrderReviewPage({
     setLiveStatus('CANCELLED')
   }
 
+  // Chuyển các dòng đơn cũ về luồng mua lại của App.
   function handleReorderClick(itemsToReorder) {
     if (onReorder) {
       onReorder(itemsToReorder)
@@ -760,6 +775,7 @@ export default function OrderReviewPage({
   }
 
   useEffect(() => {
+    // Đóng kết quả đơn nếu khách đã quay về đường dẫn khác.
     function handlePopState() {
       if (!window.location.pathname.includes('/order-success') && step === 3) {
         onClose?.()
@@ -769,12 +785,14 @@ export default function OrderReviewPage({
     return () => window.removeEventListener('popstate', handlePopState)
   }, [step, onClose])
 
+  // Cập nhật trường nhận hàng và xóa lỗi cũ của trường đang nhập.
   function handleFormChange(e) {
     const { name, value } = e.target
     setForm((prev) => ({ ...prev, [name]: value }))
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: '' }))
   }
 
+  // Kiểm tra họ tên, điện thoại và các cấp địa chỉ trước khi gửi đơn.
   function validateShipping() {
     const newErrors = {}
     if (!form.fullName.trim()) newErrors.fullName = 'Vui lòng nhập họ và tên'
@@ -787,6 +805,7 @@ export default function OrderReviewPage({
     return newErrors
   }
 
+  // Chỉ chuyển bước khi thông tin cần thiết ở bước hiện tại hợp lệ.
   function handleNextStep() {
     if (step === 1) {
       const errs = validateShipping()
@@ -802,6 +821,7 @@ export default function OrderReviewPage({
   const submittingRef = useRef(false)
   const [unconfirmedOrder, setUnconfirmedOrder] = useState(null)
 
+  // Gửi giỏ và báo giá đã xác nhận với checkoutKey để có thể thử lại an toàn.
   async function handlePlaceOrder() {
     if (submittingRef.current || submitting) return
     let attempt = unconfirmedOrder
@@ -826,6 +846,7 @@ export default function OrderReviewPage({
         return
       }
 
+      // Dùng lại khóa của cùng giỏ khi chưa xác định được kết quả lần gửi trước.
       const scope = `${currentUser?.customerId ?? 'guest'}:${cartExpiresAt}`
       let key = checkoutAttempt.current?.scope === scope ? checkoutAttempt.current.key : null
       if (!key) {
@@ -874,6 +895,7 @@ export default function OrderReviewPage({
     setSubmitting(false)
 
     if (apiError) {
+      // | status >= 500|Lỗi kết nối hoặc máy chủ có thể xảy ra sau khi đơn đã lưu, nên giữ lần gửi để thử lại.
       const unconfirmed = !status || status >= 500
       setUnconfirmedOrder(unconfirmed ? attempt : null)
       if (status === 409) {
@@ -889,6 +911,7 @@ export default function OrderReviewPage({
 
     const assignedOrderNumber = backendOrder?.orderCode || orderNumber
 
+    // Dùng tiền và số lượng backend trả về để hiển thị đơn đã chốt.
     const currentOrderSnapshot = {
       customerId: payload.customerId,
       userId: payload.userId,
@@ -967,6 +990,7 @@ export default function OrderReviewPage({
       20: 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=600&q=80',
     }
 
+    // Tìm ảnh sản phẩm theo dữ liệu đơn, danh mục hoặc ảnh dự phòng.
     const resolveProductImg = (it) => {
       if (!it) return ''
 

@@ -3,6 +3,7 @@ package furniture.model.admin.product;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+// Dữ liệu tóm tắt để render một hàng trong bảng sản phẩm.
 public record ProductSummaryDto(
         Long id,
         String name,

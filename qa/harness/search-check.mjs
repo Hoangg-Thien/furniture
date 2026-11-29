@@ -1,3 +1,4 @@
+// Kiểm tra tìm kiếm quản trị qua nhiều nguồn API.
 import { mockAdminSession } from './admin-auth.mjs'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'

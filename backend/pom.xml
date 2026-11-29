@@ -24,6 +24,7 @@
         <java.version>21</java.version>
     </properties>
 
+    <!-- Các phụ thuộc chính của Spring Boot, JDBC PostgreSQL và bộ kiểm thử backend. -->
     <dependencies>
 
         <dependency>

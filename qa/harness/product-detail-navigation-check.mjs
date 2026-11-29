@@ -1,3 +1,4 @@
+// Kiểm tra chuyển vào chi tiết sản phẩm rồi quay lại danh sách.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { createServer } from '../../frontend/node_modules/vite/dist/node/index.js'

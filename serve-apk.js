@@ -32,6 +32,7 @@ const localIp = getWifiIp();
 const downloadUrl = `http://${localIp}:${PORT}/furniture-app.apk`;
 const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(downloadUrl)}`;
 
+// Phục vụ trang tải APK và trả trực tiếp tệp cài đặt khi người dùng bấm tải.
 const server = http.createServer((req, res) => {
   if (req.url === '/furniture-app.apk') {
     if (!fs.existsSync(APK_PATH)) {

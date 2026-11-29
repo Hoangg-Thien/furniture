@@ -1,3 +1,4 @@
+// Kiểm tra bố cục quản trị chương trình và voucher.
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { chromium } from 'file:///C:/Users/LENOVO/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs'

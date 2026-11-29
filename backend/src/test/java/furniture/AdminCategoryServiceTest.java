@@ -27,6 +27,7 @@ import furniture.model.admin.category.CategoryResponse;
 import furniture.repository.AdminCategoryRepository;
 import furniture.service.AdminCategoryService;
 
+// Kiểm tra quy tắc khi tạo, sửa, ẩn và xóa danh mục.
 @ExtendWith(MockitoExtension.class)
 class AdminCategoryServiceTest {
 

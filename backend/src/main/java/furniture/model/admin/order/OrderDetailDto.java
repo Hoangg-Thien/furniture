@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import furniture.model.OrderAmounts;
 
+// Đơn đầy đủ cho quản trị, gồm thông tin giao và các dòng hàng.
 public record OrderDetailDto(
         Long id,
         Long customerId,

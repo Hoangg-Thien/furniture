@@ -1,3 +1,4 @@
+/* Trình bày giá trị trước và sau trong hộp lịch sử sửa sản phẩm. */
 .admin-shell .product-audit-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .admin-shell .product-audit-dialog { width: min(1100px, 100%); max-width: 1100px; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; }
 .admin-shell .product-audit-dialog .admin-modal-header { gap: 16px; }

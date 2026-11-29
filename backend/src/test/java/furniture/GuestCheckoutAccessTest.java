@@ -25,6 +25,7 @@ import furniture.service.AdminSessionService;
 import furniture.service.OrderService;
 import furniture.util.PasswordUtil;
 
+// Kiểm tra quyền xem và hủy đơn của khách vãng lai.
 class GuestCheckoutAccessTest {
     private EmbeddedDatabase database;
     private MockMvc mvc;

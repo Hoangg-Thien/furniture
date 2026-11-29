@@ -1,3 +1,4 @@
+-- Chuẩn bị cấu hình voucher dành cho các hạng thành viên.
 DO $$
 BEGIN
     LOCK TABLE public.promotion_programs IN SHARE ROW EXCLUSIVE MODE;

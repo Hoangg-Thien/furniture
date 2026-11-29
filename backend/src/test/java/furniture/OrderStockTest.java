@@ -35,6 +35,7 @@ import furniture.service.OrderService;
 import furniture.service.VoucherService;
 import furniture.util.PasswordUtil;
 
+// Kiểm tra trừ kho, rollback và tương tác giữa đặt hàng với voucher.
 class OrderStockTest {
     private EmbeddedDatabase database;
     private JdbcTemplate jdbc;

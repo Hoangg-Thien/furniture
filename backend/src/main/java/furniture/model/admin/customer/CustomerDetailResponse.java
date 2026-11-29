@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
+// Hồ sơ đầy đủ kèm các dữ liệu liên quan đến khách trong quản trị.
 public record CustomerDetailResponse(
     Long id,
     Long userId,

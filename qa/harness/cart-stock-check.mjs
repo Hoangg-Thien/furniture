@@ -1,3 +1,4 @@
+// Kiểm tra frontend giới hạn số lượng giỏ theo tồn.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { createServer } from '../../frontend/node_modules/vite/dist/node/index.js'

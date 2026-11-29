@@ -1,3 +1,4 @@
+// Lấy phiên quản trị cho các request kiểm thử QA.
 import assert from 'node:assert/strict'
 
 const sessions = new Map()

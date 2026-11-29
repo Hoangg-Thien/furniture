@@ -1,3 +1,4 @@
+// Kiểm tra lưu, đọc, hết hạn và giới hạn tồn của giỏ.
 import assert from 'node:assert/strict'
 import { beforeEach, afterEach, test } from 'node:test'
 import { loadCart, saveCart, loadCartExpiresAt, CART_TIMEOUT_MS, cartStorageKey, readCart, getProductStock, limitCartToStock } from '../src/user/lib/cart.js'

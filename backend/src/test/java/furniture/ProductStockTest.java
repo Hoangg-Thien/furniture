@@ -12,6 +12,7 @@ import furniture.controller.ProductController;
 import furniture.repository.ProductRepository;
 import furniture.service.ProductService;
 
+// Kiểm tra dữ liệu tồn kho từ tầng sản phẩm.
 class ProductStockTest {
     @Test
     void publicCatalogReturnsActualStockAndKeepsSoldOutProductsVisible() throws Exception {

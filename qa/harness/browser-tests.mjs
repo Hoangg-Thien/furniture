@@ -1,3 +1,4 @@
+// Chạy các thao tác mẫu trên trình duyệt qua những màn nghiệp vụ.
 import { chromium } from 'file:///C:/Users/LENOVO/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs'
 import fs from 'node:fs'
 const f = JSON.parse(fs.readFileSync(new URL('../artifacts/fixtures.json', import.meta.url)))

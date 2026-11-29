@@ -21,6 +21,7 @@ import furniture.model.admin.customer.UpdateCustomerRequest;
 import furniture.repository.AdminCustomerRepository;
 import furniture.service.AdminCustomerService;
 
+// Kiểm tra truy vấn và chỉnh hồ sơ khách trong quản trị.
 @ExtendWith(MockitoExtension.class)
 public class AdminCustomerServiceTest {
 

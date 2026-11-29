@@ -5,6 +5,7 @@ import { getApiBaseUrl } from '../lib/apiConfig'
 import './ProductAuditDialog.css'
 
 const fields = { name: 'Tên sản phẩm', description: 'Mô tả', category_id: 'Danh mục', unit: 'Đơn vị tính', selling_price: 'Giá bán', quantity: 'Tồn kho', is_active: 'Hiển thị', image_url: 'Ảnh đại diện', images: 'Thư viện ảnh' }
+// Định dạng giá trị trước hoặc sau để có thể đọc trong bảng nhật ký.
 function displayValue(value) {
   if (value == null) return '—'
   try {
@@ -13,6 +14,7 @@ function displayValue(value) {
   } catch { return value }
 }
 
+// Hiển thị các trường sản phẩm đã đổi và người thực hiện.
 export default function ProductAuditDialog({ product, onClose }) {
   const [entries, setEntries] = useState([])
   const [loading, setLoading] = useState(true)
@@ -22,6 +24,7 @@ export default function ProductAuditDialog({ product, onClose }) {
   const request = useRef(null)
   const retryCursor = useRef(null)
 
+  // Tải lịch sử theo mã sản phẩm và ID mốc nếu đang mở thêm trang cũ.
   async function load(beforeId = null) {
     request.current?.abort()
     const controller = new AbortController()
@@ -50,6 +53,7 @@ export default function ProductAuditDialog({ product, onClose }) {
     document.body.style.overflow = 'hidden'
     dialog.current.querySelector('button').focus()
     load()
+    // Hỗ trợ điều hướng bằng bàn phím khi hộp nhật ký đang mở.
     function handleKey(event) {
       if (event.key === 'Escape') onClose()
       if (event.key === 'Tab') {

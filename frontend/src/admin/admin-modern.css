@@ -1,3 +1,4 @@
+/* Điều chỉnh lớp hiển thị của quản trị cho bảng, bộ lọc và các kích thước màn hình. */
 /* Shared workspace styling. All rules are scoped to the administration portal. */
 .admin-shell {
   --admin-primary: #244d41;

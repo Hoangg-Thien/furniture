@@ -17,6 +17,7 @@ export function getOrderNotifications(orders, dismissedIds = new Set()) {
   })
 }
 
+// Khôi phục mã thông báo đã đọc theo khóa của khu vực hiện tại.
 export function loadReadNotificationIds(key) {
   try {
     const ids = JSON.parse(sessionStorage.getItem(key) || '[]')
@@ -26,12 +27,14 @@ export function loadReadNotificationIds(key) {
   }
 }
 
+// Lưu trạng thái đã đọc để dùng khi mở lại chuông.
 export function saveReadNotificationIds(key, ids) {
   try {
     sessionStorage.setItem(key, JSON.stringify([...ids]))
   } catch { /* Unavailable storage must not prevent reading notifications. */ }
 }
 
+// Dọn bộ nhớ thông báo tương ứng khi thay đổi phiên.
 export function clearNotificationState(role) {
   try {
     for (const key of Object.keys(sessionStorage)) {

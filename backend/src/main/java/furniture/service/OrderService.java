@@ -30,6 +30,7 @@ import furniture.model.ValidateVoucherRequest;
 import furniture.util.PasswordUtil;
 import furniture.repository.OrderRepository;
 
+// Điều phối báo giá, tạo đơn COD, theo dõi và hủy đơn phía khách.
 @Service
 public class OrderService {
 
@@ -44,6 +45,7 @@ public class OrderService {
         this.vouchers = vouchers;
     }
 
+    // Trừ kho, kiểm tra tổng COD, ghi đơn và chi tiết trong cùng một transaction.
     @Transactional
     public OrderResponse createOrder(CreateOrderRequest req) {
         if (req == null || req.items() == null || req.items().isEmpty()) {
@@ -71,6 +73,7 @@ public class OrderService {
             throw new IllegalArgumentException("Không xác định được khách hàng. Vui lòng đăng nhập lại.");
         }
         validateItems(req.items());
+        // Ghi nhận lần đặt trước khi đụng tới kho để request gửi lại dùng được phản hồi đã lưu.
         String keyHash = null;
         String guestToken = null;
         if (req.checkoutKey() != null) {
@@ -110,6 +113,7 @@ public class OrderService {
         BigDecimal discount = quote.discountAmount();
         BigDecimal shippingFee = quote.shippingFee();
         BigDecimal finalTotal = quote.totalAmount();
+        // Nếu giá đổi sau lúc khách xác nhận, báo xung đột để transaction rollback.
         if (keyHash != null && finalTotal.compareTo(req.totalAmount()) != 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tổng thanh toán đã thay đổi. Vui lòng xem lại và xác nhận số tiền mới.");
         }
@@ -145,10 +149,12 @@ public class OrderService {
         return response;
     }
 
+    // Tính báo giá từ giá và tồn hiện tại để khách xác nhận trước khi đặt.
     public OrderQuote previewOrder(CreateOrderRequest req) {
         return previewOrder(req, null);
     }
 
+    // Tính báo giá từ giá và tồn hiện tại để khách xác nhận trước khi đặt.
     public OrderQuote previewOrder(CreateOrderRequest req, Long customerId) {
         validateItems(req == null ? null : req.items());
         List<OrderItemDto> items = new ArrayList<>();
@@ -159,6 +165,7 @@ public class OrderService {
         return calculateQuote(items, req.voucherId(), customerId, req.preferProductDiscounts());
     }
 
+    // Tính tiền hàng, nhánh ưu đãi được chọn, phí vận chuyển và tổng COD.
     private OrderQuote calculateQuote(List<OrderItemDto> items, Long requestedVoucherId, Long customerId,
             boolean preferProductDiscounts) {
         BigDecimal subtotal = items.stream().map(item -> item.unitPrice().multiply(BigDecimal.valueOf(item.quantity())))
@@ -174,6 +181,7 @@ public class OrderService {
         String automaticLabel = null;
         var productOffers = orderRepository.findProductDiscountLines(items);
         List<furniture.model.OrderItemDiscount> itemDiscounts = List.of();
+        // Chỉ dùng ưu đãi theo dòng khi khách chọn nhánh giảm sản phẩm và không áp voucher.
         if (requestedVoucherId == null && preferProductDiscounts && !productOffers.isEmpty()) {
             automaticDiscount = productOffers.stream().map(furniture.model.OrderItemDiscount::discountAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -207,6 +215,7 @@ public class OrderService {
         }
         BigDecimal discount = automaticDiscount.add(voucherDiscount);
         BigDecimal merchandiseTotal = subtotal.subtract(discount);
+        // Ngưỡng miễn phí của khách vãng lai tính trước giảm, của khách đăng nhập tính sau giảm.
         BigDecimal shippingBase = customerId == null ? subtotal : merchandiseTotal;
         boolean freeShipping = shippingBase.compareTo(BigDecimal.valueOf(3_000_000)) >= 0
                 || (customerId != null && vouchers.hasMemberTier(customerId));
@@ -219,6 +228,7 @@ public class OrderService {
                 automaticDiscount, voucherDiscount, automaticLabel, itemDiscounts, productOffers);
     }
 
+    // Chặn dòng hàng trùng mã hoặc số lượng sai trước khi tính tiền và cập nhật kho.
     private static void validateItems(List<OrderItemDto> items) {
         if (items == null || items.isEmpty() || items.size() > 100) {
             throw new IllegalArgumentException("Đơn hàng phải có từ 1 đến 100 sản phẩm.");
@@ -235,6 +245,7 @@ public class OrderService {
         }
     }
 
+    // Chuẩn hóa chuỗi nhận hàng và kiểm tra giới hạn chiều dài trước khi ghi DB.
     private static String requiredText(String value, int maxLength, String label) {
         if (value == null || value.isBlank() || value.trim().length() > maxLength) {
             throw new IllegalArgumentException("Vui lòng nhập " + label + " hợp lệ (tối đa " + maxLength + " ký tự).");
@@ -242,6 +253,7 @@ public class OrderService {
         return value.trim();
     }
 
+    // Đọc danh sách đơn rồi tải các dòng hàng theo nhóm ID để ghép vào từng đơn.
     public List<Map<String, Object>> getOrders(Long customerId) {
         if (customerId == null || customerId <= 0) {
             throw new IllegalArgumentException("Vui lòng cung cấp khách hàng để xem đơn hàng.");
@@ -272,6 +284,7 @@ public class OrderService {
         return orders;
     }
 
+    // Ghép mã hiển thị và chi tiết sản phẩm vào dữ liệu của một đơn.
     public Map<String, Object> getOrderById(Long id) {
         List<Map<String, Object>> orders = orderRepository.findOrderById(id);
         if (orders.isEmpty()) {
@@ -286,6 +299,7 @@ public class OrderService {
         return Map.of("order", order, "items", items);
     }
 
+    // Chỉ hoàn tồn và lượt voucher khi cập nhật trạng thái hủy thành công.
     @Transactional
     public boolean cancelOrder(Long id) {
         int updated = orderRepository.cancelOrder(id);
@@ -296,6 +310,7 @@ public class OrderService {
         return updated > 0;
     }
 
+    // Dùng ngày trên đơn và ID để tạo mã hiển thị nhất quán với mã tra cứu.
     private static String orderCode(Map<String, Object> order, Long id) {
         String date = String.valueOf(order.get("order_date"));
         String year = date.matches("\\d{4}-.*") ? date.substring(0, 4) : "UNKNOWN";

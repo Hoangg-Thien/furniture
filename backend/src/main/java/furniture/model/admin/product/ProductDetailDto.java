@@ -3,6 +3,7 @@ package furniture.model.admin.product;
 import java.math.BigDecimal;
 import java.util.List;
 
+// Dữ liệu sản phẩm đầy đủ cho màn xem hoặc sửa trong quản trị.
 public record ProductDetailDto(
         Long id,
         String name,

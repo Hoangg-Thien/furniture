@@ -23,6 +23,7 @@ import furniture.model.admin.UserSummaryResponse;
 import furniture.repository.AdminUserRepository;
 import furniture.service.AdminUserService;
 
+// Kiểm tra nghiệp vụ tạo, đổi trạng thái và đặt lại mật khẩu tài khoản.
 @ExtendWith(MockitoExtension.class)
 public class AdminUserServiceTest {
 

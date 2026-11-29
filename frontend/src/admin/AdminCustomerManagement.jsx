@@ -29,6 +29,7 @@ import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { productImageUrl } from '../lib/productImages'
 import { MEMBERSHIP_MILESTONES, VIP_TIER_LABELS } from '../lib/vouchers'
 
+// Tra danh sách và chỉnh hồ sơ khách từ khu quản trị.
 export default function AdminCustomerManagement({ currentUser }) {
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(false)
@@ -69,6 +70,7 @@ export default function AdminCustomerManagement({ currentUser }) {
 
   // Toast feedback
   const [toast, setToast] = useState(null)
+  // Thông báo kết quả thao tác cho người đang sử dụng màn này.
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     setTimeout(() => {
@@ -137,6 +139,7 @@ export default function AdminCustomerManagement({ currentUser }) {
     return () => clearTimeout(timer)
   }, [searchKeyword, selectedTier, minSpent, maxSpent, pageSize])
 
+  // Tải dữ liệu tương ứng với trang mới người dùng chọn.
   const handlePageChange = (newPage) => {
     if (newPage >= 0 && newPage < totalPages) {
       loadCustomers(newPage, pageSize)
@@ -185,6 +188,7 @@ export default function AdminCustomerManagement({ currentUser }) {
     }
   }
 
+  // Đóng chi tiết khách và dọn trạng thái chỉnh hồ sơ.
   const closeCustomerProfile = () => {
     detailRequest.current?.abort()
     setSelectedCustomer(null)

@@ -1,3 +1,4 @@
+// Kiểm tra các hành vi trên giao diện khách.
 import assert from 'node:assert/strict'
 import { beforeEach, afterEach, test } from 'node:test'
 import { createOrder, previewOrder, fetchOrders, fetchOrderById, cancelOrderApi, getOrderUrl } from '../src/lib/orders.js'

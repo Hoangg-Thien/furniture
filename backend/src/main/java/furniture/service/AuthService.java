@@ -14,6 +14,7 @@ import furniture.repository.AuthRepository;
 import furniture.repository.VoucherRepository;
 import furniture.util.PasswordUtil;
 
+// Xử lý đăng ký, đăng nhập và cập nhật hồ sơ khách hàng.
 @Service
 public class AuthService {
 
@@ -25,6 +26,7 @@ public class AuthService {
         this.voucherRepository = voucherRepository;
     }
 
+    // Kiểm tra dữ liệu rồi tạo tài khoản và hồ sơ khách tương ứng.
     @Transactional
     public AuthResponse register(RegisterRequest req) {
         if (req.username() == null || req.username().trim().length() < 3) {
@@ -72,6 +74,7 @@ public class AuthService {
                 "Đăng ký tài khoản thành công!", null, null, null);
     }
 
+    // Tra tài khoản, xác minh mật khẩu và nâng cấp mã băm cũ khi cần.
     public AuthResponse login(LoginRequest req) {
         if (req.username() == null || req.username().trim().isEmpty() ||
             req.password() == null || req.password().trim().isEmpty()) {
@@ -117,6 +120,7 @@ public class AuthService {
                 "Đăng nhập thành công!", null, tier == null ? null : tier.tier(), tier);
     }
 
+    // Ghép thông tin tài khoản, hồ sơ và hạng thành viên để trả về cho giao diện.
     public AuthResponse getProfile(Long userId) {
         List<Map<String, Object>> rows = authRepository.findUserWithCustomerById(userId);
         if (rows.isEmpty()) {
@@ -140,6 +144,7 @@ public class AuthService {
                 "OK", null, tier == null ? null : tier.tier(), tier);
     }
 
+    // Kiểm tra trùng email và xác minh mật khẩu hiện tại nếu khách đổi mật khẩu.
     @Transactional
     public AuthResponse updateProfile(Long userId, UpdateProfileRequest req) {
         List<Map<String, Object>> rows = authRepository.findUserWithCustomerById(userId);
@@ -194,10 +199,12 @@ public class AuthService {
                 "Cập nhật thông tin thành công!", null, null, null);
     }
 
+    // Chuyển danh sách tài khoản từ tầng truy vấn sang API.
     public List<Map<String, Object>> getAllUsers() {
         return authRepository.findAllUsers();
     }
 
+    // Chuyển danh sách hồ sơ khách từ tầng truy vấn sang API.
     public List<Map<String, Object>> getAllCustomers() {
         return authRepository.findAllCustomers();
     }

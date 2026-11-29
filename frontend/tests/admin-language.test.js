@@ -1,3 +1,4 @@
+// Kiểm tra nhãn và thông báo tiếng Việt của quản trị.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { accountRoleLabel, adminErrorMessage, orderStatusLabel } from '../src/admin/adminDisplay.js'

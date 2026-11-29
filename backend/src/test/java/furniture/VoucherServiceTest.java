@@ -12,6 +12,7 @@ import furniture.model.ValidateVoucherRequest;
 import furniture.repository.VoucherRepository;
 import furniture.service.VoucherService;
 
+// Kiểm tra điều kiện và số tiền giảm khi áp mã.
 class VoucherServiceTest {
     private final VoucherRepository repository = mock(VoucherRepository.class);
     private final VoucherService service = new VoucherService(repository);

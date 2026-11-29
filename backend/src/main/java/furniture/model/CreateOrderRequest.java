@@ -3,6 +3,7 @@ package furniture.model;
 import java.math.BigDecimal;
 import java.util.List;
 
+// Dữ liệu nhận từ checkout gồm người nhận, giỏ, ưu đãi và khóa lần đặt.
 public record CreateOrderRequest(
         Long customerId,
         Long userId,

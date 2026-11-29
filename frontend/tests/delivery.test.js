@@ -1,3 +1,4 @@
+// Kiểm tra thời gian giao dự kiến theo nhóm địa phương.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getDeliveryEstimate } from '../src/user/lib/delivery.js'

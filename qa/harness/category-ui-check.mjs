@@ -1,3 +1,4 @@
+// Kiểm tra tìm, thêm, sửa và đổi trạng thái danh mục trên UI.
 import { mockAdminSession } from './admin-auth.mjs'
 // Isolated API fixtures: these checks never write to the application database.
 import assert from 'node:assert/strict'

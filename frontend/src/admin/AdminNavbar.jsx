@@ -16,6 +16,7 @@ import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { loadReadNotificationIds, saveReadNotificationIds } from '../lib/notifications.js'
 import { canAccessModule, adminRoleLabel } from '../lib/adminPermissions'
 
+// Hiển thị thông báo, tìm kiếm và các thao tác phiên ở đầu trang quản trị.
 export default function AdminNavbar({
   currentUser,
   onLogout,
@@ -43,6 +44,7 @@ export default function AdminNavbar({
     readNotificationIds.current = loadReadNotificationIds(storageKey)
     const controller = new AbortController()
     let fetching = false
+    // Đọc các nguồn đơn, tồn và hoạt động staff có trong quyền hiện tại để dựng chuông.
     const load = async () => {
       if (fetching) return
       fetching = true
@@ -105,11 +107,13 @@ export default function AdminNavbar({
   // Đóng dropdown khi click ra ngoài
   useEffect(() => {
     if (!showNotifications) return
+    // Đóng menu đang mở khi bấm ra vùng ngoài thanh điều hướng.
     const handleClickOutside = (e) => {
       if (notifRef.current && !notifRef.current.contains(e.target)) {
         setShowNotifications(false)
       }
     }
+    // Đóng menu qua bàn phím và trả tiêu điểm khi cần.
     const handleEscape = (event) => {
       if (event.key === 'Escape') {
         setShowNotifications(false)
@@ -126,12 +130,14 @@ export default function AdminNavbar({
 
   const unreadCount = notifications.filter((n) => n.unread).length
 
+  // Đánh dấu các thông báo hiện có đã đọc.
   const handleMarkAllRead = () => {
     notifications.forEach(item => readNotificationIds.current.add(item.id))
     saveReadNotificationIds(storageKey, readNotificationIds.current)
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
   }
 
+  // Đánh dấu thông báo rồi mở module và bản ghi tương ứng.
   const handleNotificationClick = (item) => {
     readNotificationIds.current.add(item.id)
     saveReadNotificationIds(storageKey, readNotificationIds.current)
