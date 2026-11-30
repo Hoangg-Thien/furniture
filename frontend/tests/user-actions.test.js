@@ -15,6 +15,11 @@ test('blocked browser storage still uses the configured backend', () => {
   try { assert.equal(getApiBaseUrl(), 'http://localhost:8080') }
   finally { delete globalThis.window }
 })
+test('android capacitor runtime defaults to emulator host 10.0.2.2:8080', () => {
+  globalThis.window = { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android' } }
+  try { assert.equal(getApiBaseUrl(), 'http://10.0.2.2:8080') }
+  finally { delete globalThis.window }
+})
 test('checkout preview uses server totals and supports cancellation and server errors', async () => {
   const controller = new AbortController()
   const quote = { items: [{ productId: 1, quantity: 1, unitPrice: 100000 }], subtotal: 100000, discountAmount: 20000, shippingFee: 35000, totalAmount: 115000, discountLabel: 'Best offer' }

@@ -21,6 +21,11 @@ export function getApiBaseUrl() {
     return envUrl.trim().replace(/\/+$/, '')
   }
 
+  // shortcut: Android native mặc định trỏ 10.0.2.2 cho Emulator; khi test máy thật qua Wi-Fi cần đặt VITE_API_BASE_URL.
+  if (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() && window.Capacitor?.getPlatform?.() === 'android') {
+    return 'http://10.0.2.2:8080'
+  }
+
   // Mặc định kết nối trực tiếp Backend Localhost cổng 8080
   return 'http://localhost:8080'
 }

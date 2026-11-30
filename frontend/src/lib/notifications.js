@@ -42,3 +42,38 @@ export function clearNotificationState(role) {
     }
   } catch { /* Nothing can be read when storage is unavailable. */ }
 }
+
+// Chuẩn hóa thời điểm từ UTC ISO (hoạt động) hoặc LocalDateTime giờ Việt Nam (đơn hàng).
+export function parseNotificationTimestamp(value) {
+  if (typeof value !== 'string') return null
+  const raw = value.trim()
+  if (!raw) return null
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)
+    ? raw
+    : /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(raw)
+      ? `${raw.replace(' ', 'T')}+07:00`
+      : raw
+  const ms = Date.parse(normalized)
+  return Number.isFinite(ms) ? ms : null
+}
+
+export function formatNotificationTime(value) {
+  const ms = parseNotificationTimestamp(value)
+  return ms === null ? '' : new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+}
+
+// Đưa sự kiện mới nhất (đơn hàng, hoạt động nhân viên) lên đầu; cảnh báo tồn kho xếp sau.
+export function sortAdminNotifications(items) {
+  return [...items].sort((a, b) => {
+    const aStock = a.kind === 'stock'
+    const bStock = b.kind === 'stock'
+    if (aStock !== bStock) return aStock ? 1 : -1
+    if (aStock && bStock) return (a.stockQty ?? 0) - (b.stockQty ?? 0) || (b.sortId ?? 0) - (a.sortId ?? 0)
+    if (a.timestamp !== b.timestamp) {
+      if (a.timestamp == null) return 1
+      if (b.timestamp == null) return -1
+      return b.timestamp - a.timestamp
+    }
+    return (b.sortId ?? 0) - (a.sortId ?? 0)
+  })
+}

@@ -1,7 +1,14 @@
 // Kiểm tra cách tạo và lưu trạng thái thông báo của đơn.
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { getOrderNotifications, loadReadNotificationIds, saveReadNotificationIds } from '../src/lib/notifications.js'
+import {
+  formatNotificationTime,
+  getOrderNotifications,
+  loadReadNotificationIds,
+  parseNotificationTimestamp,
+  saveReadNotificationIds,
+  sortAdminNotifications,
+} from '../src/lib/notifications.js'
 
 beforeEach(() => {
   const values = new Map()
@@ -59,4 +66,18 @@ test('corrupt and blocked storage never prevents reading notifications', () => {
   }
   assert.equal(loadReadNotificationIds('any').size, 0)
   assert.doesNotThrow(() => saveReadNotificationIds('any', new Set(['order-42-SHIPPING'])))
+})
+
+test('admin notifications place newest orders and staff activities first and stock alerts after', () => {
+  const orderOld = { id: 'order-10', kind: 'event', timestamp: parseNotificationTimestamp('2026-11-30 08:10:00'), sortId: 10 }
+  const staffEdit = { id: 'activity-5', kind: 'event', timestamp: parseNotificationTimestamp('2026-11-30T01:15:00Z'), sortId: 5 }
+  const orderNew = { id: 'order-11', kind: 'event', timestamp: parseNotificationTimestamp('2026-11-30T08:20:00'), sortId: 11 }
+  const undatedOrder = { id: 'order-9', kind: 'event', timestamp: null, sortId: 9 }
+  const outOfStock = { id: 'stock-1-0', kind: 'stock', stockQty: 0, sortId: 1 }
+  const lowStock = { id: 'stock-2-3', kind: 'stock', stockQty: 3, sortId: 2 }
+
+  const sorted = sortAdminNotifications([outOfStock, orderOld, lowStock, staffEdit, undatedOrder, orderNew])
+  assert.deepEqual(sorted.map(item => item.id), ['order-11', 'activity-5', 'order-10', 'order-9', 'stock-1-0', 'stock-2-3'])
+  assert.match(formatNotificationTime('2026-11-30 08:10:00'), /08:10:00/)
+  assert.equal(parseNotificationTimestamp(null), null)
 })
