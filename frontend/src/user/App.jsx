@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react'
 import { loadProducts } from '../lib/products'
+import { getApiBaseUrl, setPersistentApiBaseUrl } from '../lib/apiConfig'
 import { productImageUrl } from '../lib/productImages'
 import { filterByVietnameseSearch } from '../lib/vietnameseSearch'
 import { readCart, saveCart, cartStorageKey, CART_TIMEOUT_MS, getProductStock, limitCartToStock } from './lib/cart'
@@ -1244,7 +1245,14 @@ function App() {
 
           {catalogError && (
             <p className="catalog-note" role="status">
-              Chưa tải được tồn kho mới nhất. Hãy kiểm tra kết nối và backend. <button type="button" onClick={() => window.dispatchEvent(new Event('focus'))}>Thử lại</button>
+              Chưa tải được tồn kho mới nhất. Hãy kiểm tra kết nối và backend.{' '}
+              <button type="button" onClick={() => window.dispatchEvent(new Event('focus'))}>Thử lại</button>{' '}
+              <button type="button" onClick={() => {
+                const next = window.prompt('Nhập link server (ví dụ https://....trycloudflare.com):', getApiBaseUrl())
+                if (next === null) return
+                setPersistentApiBaseUrl(next)
+                window.location.reload()
+              }}>Đổi link server</button>
             </p>
           )}
 

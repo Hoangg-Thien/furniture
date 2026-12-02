@@ -4,6 +4,14 @@
  * - Tiếp theo lấy từ biến môi trường VITE_API_BASE_URL (.env)
  * - Fallback mặc định: http://localhost:8080
  */
+const PERSISTENT_API_KEY = 'furniture_server_url'
+
+function normalizeBaseUrl(raw) {
+  const value = raw?.trim().replace(/\/+$/, '')
+  if (!value) return ''
+  return /^https?:\/\//i.test(value) ? value : `https://${value}`
+}
+
 export function getApiBaseUrl() {
   if (typeof window !== 'undefined') {
     try {
@@ -11,14 +19,18 @@ export function getApiBaseUrl() {
       if (custom && custom.includes('ngrok')) {
         sessionStorage.removeItem('furniture_custom_api_url')
       } else if (custom && custom.trim()) {
-        return custom.trim().replace(/\/+$/, '')
+        return normalizeBaseUrl(custom)
+      }
+      const saved = localStorage.getItem(PERSISTENT_API_KEY)
+      if (saved && saved.trim()) {
+        return normalizeBaseUrl(saved)
       }
     } catch { /* Browser storage may be blocked; use the configured backend. */ }
   }
 
   const envUrl = import.meta.env?.VITE_API_BASE_URL
   if (envUrl && envUrl.trim()) {
-    return envUrl.trim().replace(/\/+$/, '')
+    return normalizeBaseUrl(envUrl)
   }
 
   // shortcut: Android native mặc định trỏ 10.0.2.2 cho Emulator; khi test máy thật qua Wi-Fi cần đặt VITE_API_BASE_URL.
@@ -37,6 +49,17 @@ export function setCustomApiBaseUrl(url) {
       sessionStorage.setItem('furniture_custom_api_url', url.trim().replace(/\/+$/, ''))
     } else {
       sessionStorage.removeItem('furniture_custom_api_url')
+    }
+  }
+}
+
+// Lưu hoặc xóa địa chỉ backend lâu dài trên trình duyệt/app điện thoại.
+export function setPersistentApiBaseUrl(url) {
+  if (typeof window !== 'undefined') {
+    if (url && url.trim()) {
+      localStorage.setItem(PERSISTENT_API_KEY, normalizeBaseUrl(url))
+    } else {
+      localStorage.removeItem(PERSISTENT_API_KEY)
     }
   }
 }

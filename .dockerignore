@@ -1,0 +1,6 @@
+*
+!backend/
+backend/target/
+backend/uploads/
+!database/
+!database/*.sql

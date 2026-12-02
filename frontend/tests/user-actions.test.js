@@ -6,7 +6,7 @@ import { getCurrentUser, loginCustomer, setCurrentUser } from '../src/lib/auth.j
 import { clearLegacyBrowserData } from '../src/lib/browserStorage.js'
 import { loadProducts } from '../src/lib/products.js'
 import { splitSavedAddress } from '../src/user/lib/vietnamLocations.js'
-import { getApiBaseUrl } from '../src/lib/apiConfig.js'
+import { getApiBaseUrl, setCustomApiBaseUrl, setPersistentApiBaseUrl } from '../src/lib/apiConfig.js'
 
 const originalFetch = globalThis.fetch
 test('blocked browser storage still uses the configured backend', () => {
@@ -216,4 +216,21 @@ test('unknown address text is preserved without assuming a delivery city', () =>
   assert.deepEqual(splitSavedAddress('123 Đường A, Địa chỉ chưa chuẩn hóa'), {
     address: '123 Đường A, Địa chỉ chưa chuẩn hóa', ward: '', district: '', city: '',
   })
+})
+
+test('cloud backend hostnames without a scheme default to https while explicit http urls stay intact', () => {
+  globalThis.window = {}
+  try {
+    setCustomApiBaseUrl('funistore-api.onrender.com/')
+    assert.equal(getApiBaseUrl(), 'https://funistore-api.onrender.com')
+    setCustomApiBaseUrl('http://10.76.237.93:8080/')
+    assert.equal(getApiBaseUrl(), 'http://10.76.237.93:8080')
+    setCustomApiBaseUrl('')
+    setPersistentApiBaseUrl('demo-tunnel.trycloudflare.com/')
+    assert.equal(getApiBaseUrl(), 'https://demo-tunnel.trycloudflare.com')
+    setPersistentApiBaseUrl('')
+    assert.equal(getApiBaseUrl(), 'http://localhost:8080')
+  } finally {
+    delete globalThis.window
+  }
 })
