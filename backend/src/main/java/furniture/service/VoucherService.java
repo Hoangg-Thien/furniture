@@ -30,7 +30,11 @@ public class VoucherService {
     public List<Map<String, Object>> getActiveVouchers(Long customerId) {
         String tier = customerId == null ? null : voucherRepository.findCustomerTier(customerId);
         return getActiveVouchers().stream().filter(v -> !"VIP".equals(v.get("voucher_type"))
-                || (tier != null && v.getOrDefault("customer_tier", "VIP_DIAMOND").equals(tier))).toList();
+                || (tier != null && requiredTier(v).equals(tier))).toList();
+    }
+
+    private static String requiredTier(Map<String, Object> voucher) {
+        return voucher.get("customer_tier") instanceof String tier && !tier.isBlank() ? tier : "VIP_DIAMOND";
     }
 
     // Kiểm tra khách đã đạt một hạng thành viên dùng trong tính phí vận chuyển.
@@ -168,6 +172,17 @@ public class VoucherService {
         }
 
         Map<String, Object> v = rows.get(0);
+        String type = (String) v.getOrDefault("voucher_type", "ORDER");
+        if (!List.of("ORDER", "PRODUCT", "VIP").contains(type)) {
+            throw new IllegalArgumentException("Loại voucher không hợp lệ");
+        }
+        String requiredTier = requiredTier(v);
+        // Ẩn sự tồn tại của mã theo hạng với khách vãng lai hoặc tài khoản không đúng hạng áp dụng.
+        if (!simulation && "VIP".equals(type)
+                && (customerId == null || !requiredTier.equals(voucherRepository.findCustomerTier(customerId)))) {
+            throw new IllegalArgumentException("Mã voucher '" + req.code() + "' không tồn tại");
+        }
+
         String progStatus = (String) v.get("program_status");
         String vchStatus = (String) v.get("voucher_status");
         Boolean isExpired = (Boolean) v.get("is_expired");
@@ -198,16 +213,13 @@ public class VoucherService {
             throw new IllegalStateException("Voucher '" + req.code() + "' đã hết số lượng lượt dùng.");
         }
 
-        String type = (String) v.getOrDefault("voucher_type", "ORDER");
-        if (!List.of("ORDER", "PRODUCT", "VIP").contains(type)) {
-            throw new IllegalArgumentException("Loại voucher không hợp lệ");
-        }
-        if ("VIP".equals(type) && customerId == null) {
-            throw new IllegalArgumentException("Vui lòng đăng nhập để sử dụng voucher theo hạng thành viên");
-        }
-        if ("VIP".equals(type) && !v.getOrDefault("customer_tier", "VIP_DIAMOND").equals(voucherRepository.findCustomerTier(customerId))) {
-            throw new IllegalArgumentException(
-                    "Voucher không dành cho hạng khách hàng hiện tại");
+        if (simulation && "VIP".equals(type)) {
+            if (customerId == null) {
+                throw new IllegalArgumentException("Vui lòng nhập mã khách hàng để kiểm tra voucher theo hạng thành viên");
+            }
+            if (!requiredTier.equals(voucherRepository.findCustomerTier(customerId))) {
+                throw new IllegalArgumentException("Voucher không dành cho hạng khách hàng hiện tại");
+            }
         }
         BigDecimal eligibleAmount = subtotal;
         if (req.items() != null) {

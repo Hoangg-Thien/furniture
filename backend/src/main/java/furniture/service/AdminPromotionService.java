@@ -198,7 +198,7 @@ public class AdminPromotionService {
         }
         VoucherDto voucher = promotionRepository.findVoucherById(voucherId);
         if (voucher == null) throw new IllegalArgumentException("Không tìm thấy voucher");
-        if (voucher.archived()) throw new IllegalStateException("Voucher đã lưu trữ, không thể kiểm tra thử");
+        if (voucher.archived()) throw new IllegalStateException("Voucher đã vô hiệu hóa, không thể kiểm tra thử");
         var result = new java.util.LinkedHashMap<String, Object>(voucherService.simulateVoucher(
                 new ValidateVoucherRequest(voucher.code(), null, req.items()), req.customerId()));
         var warnings = new java.util.ArrayList<String>();
@@ -306,7 +306,7 @@ public class AdminPromotionService {
         promotionRepository.lockVoucher(id);
         VoucherDto voucher = promotionRepository.findVoucherById(id);
         if (voucher == null) throw new IllegalArgumentException("Không tìm thấy voucher");
-        if (voucher.archived()) throw new IllegalStateException("Voucher đã lưu trữ, không thể chỉnh sửa hoặc kích hoạt lại");
+        if (voucher.archived()) throw new IllegalStateException("Voucher đã vô hiệu hóa, không thể chỉnh sửa hoặc kích hoạt lại");
         return voucher;
     }
 
@@ -316,6 +316,9 @@ public class AdminPromotionService {
         VoucherDto voucher = requireEditableVoucher(id);
         if (!"INACTIVE".equals(voucher.status())) {
             throw new IllegalStateException("Hãy tạm ngưng voucher trước khi chỉnh sửa");
+        }
+        if (Boolean.TRUE.equals(voucher.isExpired())) {
+            throw new IllegalStateException("Voucher đã hết hạn; hãy tạo mã mới thay thế.");
         }
         if (voucher.usedQuantity() > 0 || promotionRepository.countOrdersUsingVoucher(id) > 0) {
             throw new IllegalStateException("Voucher đã có lịch sử sử dụng. Hãy tạo mã mới thay thế, giữ nguyên điều kiện mã cũ.");
@@ -352,10 +355,17 @@ public class AdminPromotionService {
     // Áp dụng điều kiện chuyển trạng thái cho voucher.
     @Transactional
     public void updateVoucherStatus(Long voucherId, String status) {
-        requireEditableVoucher(voucherId);
+        VoucherDto voucher = requireEditableVoucher(voucherId);
         String validStatus = status != null ? status.trim().toUpperCase() : "";
         if (!List.of("ACTIVE", "INACTIVE").contains(validStatus)) {
             throw new IllegalArgumentException("Trạng thái voucher không hợp lệ: " + status);
+        }
+        if ("ACTIVE".equals(validStatus) && Boolean.TRUE.equals(voucher.isExpired())) {
+            throw new IllegalStateException("Voucher đã hết hạn, không thể kích hoạt lại");
+        }
+        if ("ACTIVE".equals(validStatus) && voucher.quantity() != null && voucher.usedQuantity() != null
+                && voucher.usedQuantity() >= voucher.quantity()) {
+            throw new IllegalStateException("Voucher đã hết lượt dùng, không thể kích hoạt lại");
         }
         promotionRepository.updateVoucherStatus(voucherId, validStatus);
     }

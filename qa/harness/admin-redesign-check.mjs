@@ -176,7 +176,7 @@ try {
     await page.locator('.promotion-voucher-create summary').click()
     await page.locator('#voucher-type').selectOption('ORDER')
     await page.getByLabel('Mã Voucher', { exact: true }).fill('MODERN10')
-    await page.getByRole('button', { name: 'Tạo voucher tạm ngưng', exact: true }).click()
+    await page.getByRole('button', { name: 'Tạo voucher', exact: true }).click()
     await page.getByRole('region', { name: 'Danh sách voucher' }).getByText('MODERN10', { exact: true }).waitFor()
     assert.equal(vouchers.length, 1)
     await shot('desktop-vouchers')

@@ -73,9 +73,13 @@ try {
         }
         if (path === '/api/vouchers/validate') {
           const body = route.request().postDataJSON()
-          assert.equal(body.code, orderVoucher.code)
-          assert.equal(body.subtotal, orderVoucher.minimum_amount)
-          return send({ voucherId: orderVoucher.id, code: orderVoucher.code, discountAmount: 1000000, discountPercent: 10, finalTotal: 9000000 })
+          const voucher = [orderVoucher, diamondVoucher, goldVoucher].find(v => v.code === body.code)
+          if (!voucher || (voucher.customer_tier && auth !== `Bearer ${voucher.customer_tier}`)) {
+            return send({ error: `Mã voucher '${body.code}' không tồn tại` }, 400)
+          }
+          if (body.code === orderVoucher.code) assert.equal(body.subtotal, orderVoucher.minimum_amount)
+          const discount = Math.min(body.subtotal * voucher.discount_percent / 100, voucher.maximum_discount)
+          return send({ voucherId: voucher.id, code: voucher.code, discountAmount: discount, discountPercent: voucher.discount_percent, finalTotal: body.subtotal - discount })
         }
         if (path === '/api/orders/preview') {
           const body = route.request().postDataJSON()
@@ -157,8 +161,20 @@ try {
         await page.waitForFunction(() => document.querySelector('.order-voucher-discount')?.textContent.includes('2.000.000'))
         assert(quoteHeaders.includes('Bearer VIP_DIAMOND'))
         assert.match(await page.locator('.order-grand-total').innerText(), /23\.000\.000/)
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'hidden' })
+        await page.getByRole('button', { name: 'Bỏ chọn', exact: true }).click()
+        await page.getByRole('textbox', { name: 'Mã giảm giá', exact: true }).fill('DIAMOND20')
+        await page.getByRole('button', { name: 'Áp dụng', exact: true }).click()
+        await page.getByText('Đã áp dụng mã:', { exact: false }).filter({ hasText: 'DIAMOND20' }).waitFor()
+        assert.match(await page.locator('.order-grand-total').innerText(), /23\.000\.000/)
       } else {
         assert.equal(await dialog.getByText('DIAMOND20', { exact: true }).count(), 0)
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'hidden' })
+        await page.getByRole('textbox', { name: 'Mã giảm giá', exact: true }).fill('DIAMOND20')
+        await page.getByRole('button', { name: 'Áp dụng', exact: true }).click()
+        await page.locator('.voucher-msg-alert.error').filter({ hasText: "Mã voucher 'DIAMOND20' không tồn tại" }).waitFor()
       }
       assert.deepEqual(errors, [])
       await page.close()

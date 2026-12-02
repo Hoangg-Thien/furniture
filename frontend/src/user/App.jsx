@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { loadProducts } from '../lib/products'
 import { productImageUrl } from '../lib/productImages'
+import { filterByVietnameseSearch } from '../lib/vietnameseSearch'
 import { readCart, saveCart, cartStorageKey, CART_TIMEOUT_MS, getProductStock, limitCartToStock } from './lib/cart'
 import { FREE_SHIP_THRESHOLD, STANDARD_SHIPPING_FEE, isCheckoutPath } from './lib/checkout'
 import { fetchOrderById, previewOrder } from '../lib/orders'
@@ -596,10 +597,9 @@ function App() {
   }, [cartOpen, orderOpen])
 
   // Lọc và sắp xếp danh sách đã tải ngay trên giao diện.
-  const filteredProducts = products
-    .filter((product) => {
+  const filteredProducts = filterByVietnameseSearch(
+    products.filter((product) => {
       const matchesCategory = activeCategory === 'Tất cả' || product.category === activeCategory
-      const matchesSearch = product.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
       const matchesFav = !showFavorites || favorites.includes(product.id)
       const matchesMin = appliedPriceRange.min == null || (
         appliedPriceRange.minExclusive
@@ -607,8 +607,11 @@ function App() {
           : product.price >= appliedPriceRange.min
       )
       const matchesMax = appliedPriceRange.max == null || product.price <= appliedPriceRange.max
-      return matchesCategory && matchesSearch && matchesFav && matchesMin && matchesMax
-    })
+      return matchesCategory && matchesFav && matchesMin && matchesMax
+    }),
+    searchTerm,
+    (product) => product.name,
+  )
     .sort((a, b) => {
       if (sortOrder === 'PRICE_ASC') return a.price - b.price
       if (sortOrder === 'PRICE_DESC') return b.price - a.price

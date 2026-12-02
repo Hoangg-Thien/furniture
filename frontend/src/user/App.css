@@ -3675,6 +3675,7 @@ html:has(.shipping-welcome[open]) { overflow: hidden; }
   line-height: 1.4;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -5496,10 +5497,17 @@ html:has(.shipping-welcome[open]) { overflow: hidden; }
 }
 
 .status-badge.inactive,
-.status-badge.expired {
+.status-badge.expired,
+.status-badge.archived {
   background: #f3f4f6;
   color: #6b7280;
   border: 1px solid #e5e7eb;
+}
+
+.status-badge.exhausted {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
 }
 
 .admin-actions-cell {

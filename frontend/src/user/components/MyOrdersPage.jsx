@@ -17,6 +17,7 @@ import { fetchOrders } from '../../lib/orders'
 import CancelOrderDialog from './CancelOrderDialog'
 import OrderShippingInfo from './OrderShippingInfo'
 import { productImageUrl } from '../../lib/productImages'
+import { filterByVietnameseSearch } from '../../lib/vietnameseSearch'
 
 const EMPTY_PRODUCTS = []
 
@@ -179,21 +180,15 @@ export default function MyOrdersPage({
 
   // Lọc đơn hàng theo tab và từ khóa
   const filteredOrders = useMemo(() => {
-    return orders.filter((ord) => {
+    const tabOrders = orders.filter((ord) => {
       const st = String(ord.status || 'PENDING').toUpperCase()
-
-      // Lọc theo Tab
-      if (activeTab !== 'ALL' && st !== activeTab) return false
-
-      // Lọc theo từ khóa tìm kiếm (mã đơn hoặc tên sản phẩm)
-      if (searchTerm.trim()) {
-        const query = searchTerm.toLowerCase().trim()
-        const matchCode = (ord.orderNumber || '').toLowerCase().includes(query)
-        const matchItem = Array.isArray(ord.items) && ord.items.some((it) => (it.name || '').toLowerCase().includes(query))
-        return matchCode || matchItem
-      }
-      return true
+      return activeTab === 'ALL' || st === activeTab
     })
+    return filterByVietnameseSearch(
+      tabOrders,
+      searchTerm,
+      (ord) => [ord.orderNumber || '', ...(Array.isArray(ord.items) ? ord.items.map((it) => it.name || '') : [])].join(' '),
+    )
   }, [orders, activeTab, searchTerm])
 
   // Xử lý hủy đơn

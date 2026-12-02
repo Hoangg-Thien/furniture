@@ -5,6 +5,7 @@ import {
   RefreshCw,
   Edit2,
   Trash2,
+  Ban,
   AlertCircle,
   CheckCircle2,
   X,
@@ -31,12 +32,52 @@ import { adminErrorMessage, orderStatusLabel } from './adminDisplay'
 import { formatProductUnit } from '../lib/productUnits'
 
 // Tạo bộ giá trị ban đầu cho biểu mẫu voucher.
-const initialVoucherForm = (programId = '', voucherType = 'VIP') => ({
+const initialVoucherForm = (programId = '', voucherType = 'VIP', status = 'INACTIVE') => ({
   programId, voucherType, code: '',
   discountPercent: voucherType === 'ORDER' ? 10 : '',
-  minimumAmount: voucherType === 'ORDER' ? 5000000 : '',
-  maximumDiscount: 1000000, quantity: 100, status: 'INACTIVE'
+  minimumAmount: voucherType === 'ORDER' ? 5000000 : 0,
+  maximumDiscount: 1000000, quantity: 100, status
 })
+
+// Kiểm tra voucher đã dùng hết lượt phát hành hay chưa.
+const isVoucherExhausted = voucher => Number(voucher?.quantity) > 0 && Number(voucher?.usedQuantity ?? 0) >= Number(voucher.quantity)
+
+// Kiểm tra voucher đã qua thời hạn áp dụng hay chưa.
+const isVoucherExpired = (voucher, nowMs, program = null) => {
+  if (voucher?.isExpired) return true
+  const voucherPast = voucher?.endDate && Date.parse(voucher.endDate) < nowMs
+  const programPast = program?.endDate && Date.parse(program.endDate) < nowMs
+  return Boolean(voucherPast || programPast)
+}
+
+// Chuẩn hóa nhãn trạng thái voucher cho giao diện.
+const voucherStatusLabel = (voucher, nowMs, program = null) => voucher.archived
+  ? 'Vô hiệu hóa'
+  : isVoucherExhausted(voucher)
+    ? 'Đã hết'
+    : isVoucherExpired(voucher, nowMs, program)
+      ? 'Đã hết hạn'
+      : voucher.status === 'ACTIVE'
+        ? 'Đã kích hoạt'
+        : 'Tạm ngưng'
+
+// Gán lớp màu tương ứng với trạng thái hiển thị của voucher.
+const voucherStatusClass = (voucher, nowMs, program = null) => voucher.archived
+  ? 'bg-slate-100 text-slate-600'
+  : isVoucherExhausted(voucher)
+    ? 'is-exhausted'
+    : isVoucherExpired(voucher, nowMs, program)
+      ? 'is-expired'
+      : voucher.status === 'ACTIVE'
+        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+        : 'bg-slate-100 text-slate-600'
+
+// Cảnh báo khi voucher đã kích hoạt nhưng chiến dịch cha đang tạm dừng hoặc ở bản nháp.
+const voucherProgramWarning = (voucher, nowMs, program = null) => {
+  if (!program || program.status === 'ACTIVE') return ''
+  if (voucher.archived || isVoucherExhausted(voucher) || isVoucherExpired(voucher, nowMs, program) || voucher.status !== 'ACTIVE') return ''
+  return program.status === 'DRAFT' ? 'Chiến dịch đang ở bản nháp' : 'Chiến dịch đang tạm dừng'
+}
 
 // Lấy chương trình cùng cấu hình ưu đãi để mở chi tiết.
 async function fetchProgramDetail(programId, signal) {
@@ -128,6 +169,7 @@ export default function AdminPromotionManagement({ currentUser }) {
   const isMemberVoucher = voucherForm.voucherType === 'VIP'
   const editingDefaultVoucher = voucherTarget?.mode === 'edit' && isDefaultVoucherCode(voucherTarget.voucher.code)
   const [voucherFilter, setVoucherFilter] = useState('ALL')
+  const [nowMs, setNowMs] = useState(() => Date.now())
   const [voucherHistory, setVoucherHistory] = useState(null)
   const historyController = useRef(null)
   const voucherRowRef = useRef(null)
@@ -139,11 +181,25 @@ export default function AdminPromotionManagement({ currentUser }) {
     (!voucherTypeFilter || (voucherTypeFilter === 'DEFAULT'
       ? isDefaultVoucherCode(voucher.code)
       : (voucher.voucherType || 'ORDER') === voucherTypeFilter)))
-  const visibleVouchers = scopedVouchers.filter(voucher => voucherFilter === 'ALL'
-    || (voucherFilter === 'ARCHIVED' ? voucher.archived : !voucher.archived && voucher.status === voucherFilter))
-    .sort((a, b) => Number(isDefaultVoucherCode(b.code)) - Number(isDefaultVoucherCode(a.code)))
+  const visibleVouchers = scopedVouchers.filter(voucher => {
+    if (voucherFilter === 'ALL') return true
+    if (voucherFilter === 'ARCHIVED') return voucher.archived
+    if (voucher.archived) return false
+    if (voucherFilter === 'EXHAUSTED') return isVoucherExhausted(voucher)
+    if (isVoucherExhausted(voucher)) return false
+    const expired = isVoucherExpired(voucher, nowMs, programs.find(program => program.id === voucher.promotionProgramId))
+    if (voucherFilter === 'EXPIRED') return expired
+    return !expired && voucher.status === voucherFilter
+  }).sort((a, b) => Number(isDefaultVoucherCode(b.code)) - Number(isDefaultVoucherCode(a.code)))
   const quickVoucher = visibleVouchers.find(voucher => voucher.id === voucherHistory?.id)
   const quickVoucherProgram = programs.find(program => program.id === quickVoucher?.promotionProgramId)
+  const quickVoucherExpired = quickVoucher ? isVoucherExpired(quickVoucher, nowMs, quickVoucherProgram) : false
+
+  useEffect(() => {
+    if (!vouchers.length) return undefined
+    const timer = setInterval(() => setNowMs(Date.now()), 10000)
+    return () => clearInterval(timer)
+  }, [vouchers.length])
 
   const [voucherCheck, setVoucherCheck] = useState({ voucherId: '', customerId: '', items: [{ productId: '', quantity: 1 }] })
   const [checkResult, setCheckResult] = useState(null)
@@ -699,10 +755,10 @@ export default function AdminPromotionManagement({ currentUser }) {
         endDate: voucherForm.endDate || null,
         code: voucherCode,
         discountPercent: Number(voucherForm.discountPercent),
-        minimumAmount: Number(voucherForm.minimumAmount) || 0,
+        minimumAmount: isMemberVoucher ? 0 : (Number(voucherForm.minimumAmount) || 0),
         maximumDiscount: voucherForm.maximumDiscount ? Number(voucherForm.maximumDiscount) : null,
         quantity: Number(voucherForm.quantity) || 50,
-        status: voucherForm.status
+        status: 'INACTIVE'
       }
 
       const path = voucherTarget ? `vouchers/${voucherTarget.voucher.id}${voucherTarget.mode === 'replace' ? '/replace' : ''}` : `${voucherForm.programId}/vouchers`
@@ -713,7 +769,9 @@ export default function AdminPromotionManagement({ currentUser }) {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Lỗi phát hành voucher.')
-      showToast(voucherTarget?.mode === 'replace' ? `Đã tạo ${data.code} tạm ngưng thay thế ${voucherTarget.voucher.code}` : `Đã lưu voucher ${data.code} ở trạng thái tạm ngưng`)
+      showToast(voucherTarget?.mode === 'replace'
+        ? `Đã tạo ${data.code} tạm ngưng thay thế ${voucherTarget.voucher.code}`
+        : `Đã lưu voucher ${data.code} ở trạng thái tạm ngưng`)
       if (voucherTypeFilter) setVoucherTypeFilter(payload.voucherType)
       setVoucherTarget(null)
       setVoucherForm(initialVoucherForm(voucherForm.programId, payload.voucherType === 'PRODUCT' ? 'VIP' : payload.voucherType))
@@ -755,7 +813,7 @@ export default function AdminPromotionManagement({ currentUser }) {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Không thể cập nhật trạng thái voucher.')
-      showToast(`Voucher ${voucher.code} đã chuyển sang ${newStatus}!`)
+      showToast(`Voucher ${voucher.code} đã chuyển sang ${newStatus === 'ACTIVE' ? 'Đã kích hoạt' : 'Tạm ngưng'}!`)
       await fetchPrograms()
     } catch (err) {
       showToast(adminErrorMessage(err), 'error')
@@ -849,8 +907,6 @@ export default function AdminPromotionManagement({ currentUser }) {
     }
   }
 
-  // Chuẩn hóa nhãn trạng thái voucher cho giao diện.
-  const voucherStatusLabel = voucher => voucher.archived ? 'Đã lưu trữ' : voucher.status === 'ACTIVE' ? 'Đã kích hoạt' : 'Tạm ngưng'
   // Chuẩn hóa nhãn trạng thái chương trình cho giao diện.
   const programStatusLabel = program => program.status === 'ACTIVE' ? 'Đã kích hoạt' : program.status === 'DRAFT' ? 'Bản nháp' : 'Tạm dừng'
 
@@ -1057,7 +1113,10 @@ export default function AdminPromotionManagement({ currentUser }) {
                       : type === 'VIP' ? VIP_TIER_LABELS[voucher.customerTier] || '—'
                         : availableProducts.find(product => product.id === voucher.productId)?.name || `#${voucher.productId}`}</td>
                     <td><span className="promotion-voucher-discount">Giảm {voucher.discountPercent}%</span>{voucher.maximumDiscount != null && <div>Tối đa {formatCurrency(voucher.maximumDiscount)}</div>}</td>
-                    <td><span className={`promotion-voucher-status ${voucher.status === 'ACTIVE' && !voucher.archived ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'}`}>{voucherStatusLabel(voucher)}</span></td>
+                    <td>
+                      <span className={`promotion-voucher-status ${voucherStatusClass(voucher, nowMs, quickProgram)}`}>{voucherStatusLabel(voucher, nowMs, quickProgram)}</span>
+                      {voucherProgramWarning(voucher, nowMs, quickProgram) && <div className="promotion-voucher-program-note">{voucherProgramWarning(voucher, nowMs, quickProgram)}</div>}
+                    </td>
                   </tr>)}</tbody>
                 </table>
               </div> : type !== 'PRODUCT' && <p>Chưa có mã voucher.</p>}
@@ -1093,10 +1152,12 @@ export default function AdminPromotionManagement({ currentUser }) {
             }}
           >
             <div style={{ fontWeight: 600, color: '#1e293b', fontSize: '0.9rem' }}>
-              {voucherTarget ? `${voucherTarget.mode === 'edit' ? 'Sửa voucher' : 'Tạo mã mới thay thế'} ${voucherTarget.voucher.code}` : 'Tạo voucher tạm ngưng'}
+              {voucherTarget ? `${voucherTarget.mode === 'edit' ? 'Sửa voucher' : 'Tạo mã mới thay thế'} ${voucherTarget.voucher.code}` : 'Tạo voucher'}
             </div>
 
-            <p>{voucherTarget ? `Loại: ${VOUCHER_TYPE_LABELS[voucherTarget.voucher.voucherType || 'ORDER']}. ${voucherTarget.mode === 'replace' ? 'Mã mới được tạo ở trạng thái tạm ngưng; mã cũ tự tạm ngưng. Đơn đã sử dụng giữ nguyên giá trị.' : 'Chỉ sửa mã tạm ngưng chưa từng có đơn sử dụng.'}` : 'Mã mới luôn tạm ngưng. Quản trị viên có thể kích hoạt từ khung chi tiết voucher.'}</p>
+            <p>{voucherTarget
+              ? `Loại: ${VOUCHER_TYPE_LABELS[voucherTarget.voucher.voucherType || 'ORDER']}. ${voucherTarget.mode === 'replace' ? 'Mã mới thay thế mã cũ; mã cũ tự tạm ngưng. Đơn đã sử dụng giữ nguyên giá trị.' : 'Chỉ sửa mã tạm ngưng chưa từng có đơn sử dụng.'}`
+              : 'Mã mới mặc định ở trạng thái tạm ngưng. Quản trị viên có thể kích hoạt từ khung chi tiết voucher.'}</p>
             {voucherTarget && <button type="button" className="admin-btn admin-btn-outline" disabled={submittingVoucher} onClick={() => {
               setVoucherTarget(null)
               setVoucherForm(initialVoucherForm(voucherForm.programId, voucherTypeFilter === 'ORDER' ? 'ORDER' : 'VIP'))
@@ -1148,18 +1209,19 @@ export default function AdminPromotionManagement({ currentUser }) {
                 />
               </div>
 
-              <div>
-                <label htmlFor="promotion-field-12" className="admin-form-label" style={{ fontSize: '0.78rem' }}>Đơn tối thiểu (VNĐ)</label>
-                <input id="promotion-field-12"
-                  type="number"
-                  min="0"
-                  step="500000"
-                  className="admin-form-input"
-                  value={voucherForm.minimumAmount}
-                  onChange={(e) => setVoucherForm({ ...voucherForm, minimumAmount: e.target.value })}
-                  required={isMemberVoucher}
-                />
-              </div>
+              {!isMemberVoucher && (
+                <div>
+                  <label htmlFor="promotion-field-12" className="admin-form-label" style={{ fontSize: '0.78rem' }}>Đơn tối thiểu (VNĐ)</label>
+                  <input id="promotion-field-12"
+                    type="number"
+                    min="0"
+                    step="500000"
+                    className="admin-form-input"
+                    value={voucherForm.minimumAmount}
+                    onChange={(e) => setVoucherForm({ ...voucherForm, minimumAmount: e.target.value })}
+                  />
+                </div>
+              )}
 
               <div>
                 <label htmlFor="promotion-field-13" className="admin-form-label" style={{ fontSize: '0.78rem' }}>Giảm tối đa (VNĐ)</label>
@@ -1181,7 +1243,7 @@ export default function AdminPromotionManagement({ currentUser }) {
                 <select id="voucher-tier" className="admin-form-input" value={voucherTier} disabled={editingDefaultVoucher} onChange={event => setVoucherForm({ ...voucherForm, customerTier: event.target.value })}>
                   {Object.entries(VIP_TIER_LABELS).map(([tier, label]) => <option key={tier} value={tier}>{label}</option>)}
                 </select>
-                {!voucherTarget && <small>Hạng xác định khách được dùng mã. Nhập mức giảm và đơn tối thiểu riêng cho mã này.</small>}
+                {!voucherTarget && <small>Hạng xác định khách được dùng mã. Không yêu cầu giá trị đơn tối thiểu.</small>}
               </div>}
               <div><label htmlFor="voucher-start" className="admin-form-label">Bắt đầu áp dụng</label><input id="voucher-start" type="datetime-local" className="admin-form-input" value={(voucherForm.startDate || '').slice(0, 16)} onChange={e => setVoucherForm({ ...voucherForm, startDate: e.target.value })} /></div>
               <div><label htmlFor="voucher-end" className="admin-form-label">Hết hạn</label><input id="voucher-end" type="datetime-local" className="admin-form-input" value={(voucherForm.endDate || '').slice(0, 16)} onChange={e => setVoucherForm({ ...voucherForm, endDate: e.target.value })} /></div>
@@ -1207,7 +1269,7 @@ export default function AdminPromotionManagement({ currentUser }) {
                 className="btn-admin btn-admin-primary"
                 disabled={submittingVoucher}
               >
-                <Plus size={15} /> {submittingVoucher ? 'Đang lưu...' : voucherTarget?.mode === 'edit' ? 'Lưu thay đổi' : voucherTarget ? 'Tạo mã thay thế' : 'Tạo voucher tạm ngưng'}
+                <Plus size={15} /> {submittingVoucher ? 'Đang lưu...' : voucherTarget?.mode === 'edit' ? 'Lưu thay đổi' : voucherTarget ? 'Tạo mã thay thế' : 'Tạo voucher'}
               </button>
             </div>
           </form>
@@ -1234,7 +1296,7 @@ export default function AdminPromotionManagement({ currentUser }) {
               </select>
               <label className="admin-form-label" htmlFor="voucher-status-filter">Lọc trạng thái voucher</label>
               <select id="voucher-status-filter" className="admin-form-input" value={voucherFilter} onChange={e => setVoucherFilter(e.target.value)}>
-                <option value="ALL">Tất cả</option><option value="ACTIVE">Đã kích hoạt</option><option value="INACTIVE">Tạm ngưng</option><option value="ARCHIVED">Đã lưu trữ</option>
+                <option value="ALL">Tất cả</option><option value="ACTIVE">Đã kích hoạt</option><option value="INACTIVE">Tạm ngưng</option><option value="EXHAUSTED">Đã hết</option><option value="EXPIRED">Đã hết hạn</option><option value="ARCHIVED">Vô hiệu hóa</option>
               </select>
             </div>
           </div>
@@ -1261,6 +1323,7 @@ export default function AdminPromotionManagement({ currentUser }) {
               <tbody>
                 {visibleVouchers.map((v) => {
                   const usedPercent = v.quantity > 0 ? Math.round((v.usedQuantity / v.quantity) * 100) : 0
+                  const voucherProgram = programs.find(program => program.id === v.promotionProgramId)
                   return (
                     <tr key={v.id}
                       ref={quickVoucher?.id === v.id ? voucherRowRef : null}
@@ -1287,9 +1350,10 @@ export default function AdminPromotionManagement({ currentUser }) {
                         </span>
                       </td>
                       <td style={{ textAlign: 'center' }}>
-                        <span className={`promotion-voucher-status ${v.status === 'ACTIVE' && !v.archived ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'}`}>
-                          {voucherStatusLabel(v)}
+                        <span className={`promotion-voucher-status ${voucherStatusClass(v, nowMs, voucherProgram)}`}>
+                          {voucherStatusLabel(v, nowMs, voucherProgram)}
                         </span>
+                        {voucherProgramWarning(v, nowMs, voucherProgram) && <div className="promotion-voucher-program-note">{voucherProgramWarning(v, nowMs, voucherProgram)}</div>}
                       </td>
                       <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                         <div style={{ fontSize: '0.78rem', color: '#334155' }}>
@@ -1317,7 +1381,7 @@ export default function AdminPromotionManagement({ currentUser }) {
                     <div><dt>Loại voucher</dt><dd>{VOUCHER_TYPE_LABELS[quickVoucher.voucherType || 'ORDER']}</dd></div>
                     {quickVoucher.voucherType === 'PRODUCT' && <div><dt>Sản phẩm</dt><dd>{availableProducts.find(p => p.id === quickVoucher.productId)?.name || `#${quickVoucher.productId}`}</dd></div>}
                     {quickVoucher.voucherType === 'VIP' && <div><dt>Hạng thành viên áp dụng</dt><dd>{VIP_TIER_LABELS[quickVoucher.customerTier] || '—'}</dd></div>}
-                    <div><dt>Giá trị đơn tối thiểu</dt><dd>{formatCurrency(quickVoucher.minimumAmount)}</dd></div>
+                    {quickVoucher.voucherType !== 'VIP' && <div><dt>Giá trị đơn tối thiểu</dt><dd>{formatCurrency(quickVoucher.minimumAmount)}</dd></div>}
                     <div><dt>Mức giảm tối đa</dt><dd>{quickVoucher.maximumDiscount == null ? 'Không giới hạn' : formatCurrency(quickVoucher.maximumDiscount)}</dd></div>
                   </dl>
                 </div>
@@ -1325,19 +1389,19 @@ export default function AdminPromotionManagement({ currentUser }) {
                   <h3>Voucher {quickVoucher.code}</h3>
                   <span className="promotion-voucher-discount">Giảm {quickVoucher.discountPercent}%</span>
                   <dl>
-                    <div><dt>Trạng thái</dt><dd>{voucherStatusLabel(quickVoucher)}</dd></div>
+                    <div><dt>Trạng thái</dt><dd>{voucherStatusLabel(quickVoucher, nowMs, quickVoucherProgram)}{voucherProgramWarning(quickVoucher, nowMs, quickVoucherProgram) && <div className="promotion-voucher-program-note">{voucherProgramWarning(quickVoucher, nowMs, quickVoucherProgram)} — khách chưa dùng được</div>}</dd></div>
                     <div><dt>Chiến dịch</dt><dd>{quickVoucher.programName || quickVoucherProgram?.name || '—'}</dd></div>
-                    <div><dt>Thời gian áp dụng</dt><dd>{formatDateTime(quickVoucher.startDate ?? quickVoucherProgram?.startDate, true)} – {formatDateTime(quickVoucher.endDate ?? quickVoucherProgram?.endDate, true)}{quickVoucher.isExpired && <div>Đã hết hạn</div>}</dd></div>
+                    <div><dt>Thời gian áp dụng</dt><dd>{formatDateTime(quickVoucher.startDate ?? quickVoucherProgram?.startDate, true)} – {formatDateTime(quickVoucher.endDate ?? quickVoucherProgram?.endDate, true)}{quickVoucherExpired && (quickVoucher.archived || isVoucherExhausted(quickVoucher)) && <div>Đã hết hạn</div>}</dd></div>
                     <div><dt>Lượt đã dùng</dt><dd>{quickVoucher.usedQuantity} / {quickVoucher.quantity}</dd></div>
                   </dl>
                   <div className="promotion-voucher-actions">
                     <button type="button" className="admin-btn admin-btn-outline" disabled={!canManage || quickVoucher.archived} onClick={() => setDeletingVoucher(quickVoucher)}>
-                      <Trash2 size={14} />{quickVoucher.usedQuantity > 0 || quickVoucher.ordersCount > 0 ? 'Lưu trữ voucher' : 'Xóa vĩnh viễn voucher'}
+                      {quickVoucher.usedQuantity > 0 || quickVoucher.ordersCount > 0 ? <><Ban size={14} />Vô hiệu hóa voucher</> : <><Trash2 size={14} />Xóa vĩnh viễn voucher</>}
                     </button>
-                    <button type="button" className="admin-btn admin-btn-outline" title="Bật/Tắt mã voucher" disabled={loading || !canEditVouchers || quickVoucher.archived || (!canManage && quickVoucher.status !== 'ACTIVE')} onClick={() => handleToggleVoucherStatus(quickVoucher)}>
+                    <button type="button" className="admin-btn admin-btn-outline" title="Bật/Tắt mã voucher" disabled={loading || !canEditVouchers || quickVoucher.archived || isVoucherExhausted(quickVoucher) || quickVoucherExpired || (!canManage && quickVoucher.status !== 'ACTIVE')} onClick={() => handleToggleVoucherStatus(quickVoucher)}>
                       {quickVoucher.status === 'ACTIVE' ? 'Tạm ngưng voucher' : 'Kích hoạt voucher'}
                     </button>
-                    <button type="button" className="admin-btn admin-btn-outline" disabled={!canEditVouchers || quickVoucher.archived || quickVoucher.status !== 'INACTIVE' || quickVoucher.usedQuantity > 0 || quickVoucher.ordersCount > 0} title={quickVoucher.usedQuantity > 0 || quickVoucher.ordersCount > 0 ? 'Đã có lịch sử sử dụng; hãy tạo mã mới thay thế' : 'Sửa voucher chưa dùng'} onClick={() => prepareVoucher(quickVoucher, 'edit')}>Sửa</button>
+                    <button type="button" className="admin-btn admin-btn-outline" disabled={!canEditVouchers || quickVoucher.archived || quickVoucherExpired || quickVoucher.status !== 'INACTIVE' || quickVoucher.usedQuantity > 0 || quickVoucher.ordersCount > 0} title={quickVoucherExpired ? 'Voucher đã hết hạn; hãy tạo mã mới thay thế' : quickVoucher.usedQuantity > 0 || quickVoucher.ordersCount > 0 ? 'Đã có lịch sử sử dụng; hãy tạo mã mới thay thế' : 'Sửa voucher chưa dùng'} onClick={() => prepareVoucher(quickVoucher, 'edit')}>Sửa</button>
                     <button type="button" className="admin-btn admin-btn-outline" disabled={!canManage || quickVoucher.archived} onClick={() => prepareVoucher(quickVoucher, 'replace')}>Tạo mã thay thế</button>
                   </div>
                 </div>
@@ -1973,10 +2037,10 @@ export default function AdminPromotionManagement({ currentUser }) {
       )}
       <AdminConfirmModal
         isOpen={!!deletingVoucher}
-        title={deletingVoucher && (deletingVoucher.usedQuantity > 0 || deletingVoucher.ordersCount > 0) ? 'Lưu trữ voucher' : 'Xóa vĩnh viễn voucher'}
+        title={deletingVoucher && (deletingVoucher.usedQuantity > 0 || deletingVoucher.ordersCount > 0) ? 'Vô hiệu hóa voucher' : 'Xóa vĩnh viễn voucher'}
         message={deletingVoucher && (deletingVoucher.usedQuantity > 0 || deletingVoucher.ordersCount > 0)
-          ? `Lưu trữ ${deletingVoucher.code}? Khách không thể dùng mã nữa; lịch sử đơn hàng được giữ nguyên.`
-          : `Xóa vĩnh viễn ${deletingVoucher?.code}? ${isDefaultVoucherCode(deletingVoucher?.code) ? 'Khi backend khởi động lại, hệ thống sẽ tạo một mã mặc định mới ở trạng thái tạm ngưng. ' : ''}Nếu có lịch sử phát sinh, hệ thống sẽ chỉ lưu trữ.`}
+          ? `Vô hiệu hóa ${deletingVoucher.code}? Khách không thể dùng mã nữa; lịch sử đơn hàng được giữ nguyên.`
+          : `Xóa vĩnh viễn ${deletingVoucher?.code}? ${isDefaultVoucherCode(deletingVoucher?.code) ? 'Khi backend khởi động lại, hệ thống sẽ tạo một mã mặc định mới ở trạng thái tạm ngưng. ' : ''}Nếu có lịch sử phát sinh, hệ thống sẽ chỉ vô hiệu hóa.`}
         isLoading={submittingVoucher}
         onCancel={() => { if (!submittingVoucher) setDeletingVoucher(null) }}
         onConfirm={() => handleDeleteVoucher(deletingVoucher.id)}

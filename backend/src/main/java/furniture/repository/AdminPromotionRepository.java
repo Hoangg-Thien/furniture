@@ -375,7 +375,8 @@ public class AdminPromotionRepository {
                        v.quantity, v.used_quantity, (v.quantity - v.used_quantity) AS remaining_quantity,
                        v.start_date, v.end_date, v.status, v.is_deleted,
                        (SELECT COUNT(*) FROM public.orders o WHERE o.voucher_id = v.id) AS orders_count,
-                       (v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) AS is_expired
+                       (v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)
+                        OR pp.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) AS is_expired
                 FROM public.vouchers v
                 JOIN public.promotion_programs pp ON pp.id = v.promotion_program_id
                 WHERE v.promotion_program_id = ?
@@ -415,7 +416,8 @@ public class AdminPromotionRepository {
                        v.quantity, v.used_quantity, (v.quantity - v.used_quantity) AS remaining_quantity,
                        v.start_date, v.end_date, v.status, v.is_deleted,
                        (SELECT COUNT(*) FROM public.orders o WHERE o.voucher_id = v.id) AS orders_count,
-                       (v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) AS is_expired
+                       (v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)
+                        OR pp.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) AS is_expired
                 FROM public.vouchers v
                 JOIN public.promotion_programs pp ON pp.id = v.promotion_program_id
                 WHERE 1=1
@@ -430,8 +432,18 @@ public class AdminPromotionRepository {
         }
 
         if (status != null && !status.trim().isEmpty() && !"ALL".equalsIgnoreCase(status)) {
-            sql.append(" AND v.status = ?");
-            params.add(status.trim().toUpperCase());
+            String normalizedStatus = status.trim().toUpperCase();
+            String vnNow = "CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)";
+            if ("ARCHIVED".equals(normalizedStatus)) {
+                sql.append(" AND v.is_deleted = TRUE");
+            } else if ("EXHAUSTED".equals(normalizedStatus)) {
+                sql.append(" AND v.is_deleted = FALSE AND v.quantity > 0 AND v.used_quantity >= v.quantity");
+            } else if ("EXPIRED".equals(normalizedStatus)) {
+                sql.append(" AND v.is_deleted = FALSE AND v.used_quantity < v.quantity AND (v.end_date < " + vnNow + " OR pp.end_date < " + vnNow + ")");
+            } else {
+                sql.append(" AND v.is_deleted = FALSE AND v.used_quantity < v.quantity AND v.end_date >= " + vnNow + " AND pp.end_date >= " + vnNow + " AND v.status = ?");
+                params.add(normalizedStatus);
+            }
         }
 
         sql.append(" ORDER BY v.id DESC");
@@ -502,7 +514,8 @@ public class AdminPromotionRepository {
                        v.quantity, v.used_quantity, (v.quantity - v.used_quantity) AS remaining_quantity,
                        v.start_date, v.end_date, v.status, v.is_deleted,
                        (SELECT COUNT(*) FROM public.orders o WHERE o.voucher_id = v.id) AS orders_count,
-                       (v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) AS is_expired
+                       (v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)
+                        OR pp.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) AS is_expired
                 FROM public.vouchers v
                 JOIN public.promotion_programs pp ON pp.id = v.promotion_program_id
                 WHERE v.id = ?
@@ -540,7 +553,8 @@ public class AdminPromotionRepository {
         LocalDateTime start = req.startDate() != null ? req.startDate() : defaultStart;
         LocalDateTime end = req.endDate() != null ? req.endDate() : defaultEnd;
         String status = "INACTIVE";
-        BigDecimal minAmt = req.minimumAmount() != null ? req.minimumAmount() : BigDecimal.ZERO;
+        BigDecimal minAmt = "VIP".equals(req.voucherType()) ? BigDecimal.ZERO
+                : (req.minimumAmount() != null ? req.minimumAmount() : BigDecimal.ZERO);
 
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -584,12 +598,14 @@ public class AdminPromotionRepository {
 
     // Ghi cấu hình mới vào voucher hiện tại.
     public void updateVoucher(Long id, CreateVoucherRequest req, LocalDateTime start, LocalDateTime end) {
+        BigDecimal minAmt = "VIP".equals(req.voucherType()) ? BigDecimal.ZERO
+                : (req.minimumAmount() == null ? BigDecimal.ZERO : req.minimumAmount());
         jdbcTemplate.update("""
                 UPDATE public.vouchers SET code = ?, discount_percent = ?, minimum_amount = ?,
                     maximum_discount = ?, quantity = ?, start_date = ?, end_date = ?, status = ?, customer_tier = ?
                 WHERE id = ? AND is_deleted = FALSE
                 """, req.code().trim().toUpperCase(), req.discountPercent(),
-                req.minimumAmount() == null ? BigDecimal.ZERO : req.minimumAmount(), req.maximumDiscount(),
+                minAmt, req.maximumDiscount(),
                 req.quantity(), start, end, "INACTIVE", req.customerTier(), id);
     }
 

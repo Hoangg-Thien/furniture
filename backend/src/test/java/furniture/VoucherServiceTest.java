@@ -94,9 +94,20 @@ class VoucherServiceTest {
             service.validateVoucher(new ValidateVoucherRequest("SCOPE", new BigDecimal("500000")), 7L);
             when(repository.findCustomerTier(7L)).thenReturn("NEW");
             assertEquals(0, service.getActiveVouchers(7L).size());
-            assertThrows(IllegalArgumentException.class, () -> service.validateVoucher(new ValidateVoucherRequest("SCOPE", new BigDecimal("500000")), 7L));
+            assertEquals("Mã voucher 'SCOPE' không tồn tại",
+                    assertThrows(IllegalArgumentException.class, () -> service.validateVoucher(new ValidateVoucherRequest("SCOPE", new BigDecimal("500000")), 7L)).getMessage());
             assertEquals(0, service.getActiveVouchers(null).size());
-            assertThrows(IllegalArgumentException.class, () -> service.validateVoucher(new ValidateVoucherRequest("SCOPE", new BigDecimal("500000")), null));
+            assertEquals("Mã voucher 'SCOPE' không tồn tại",
+                    assertThrows(IllegalArgumentException.class, () -> service.validateVoucher(new ValidateVoucherRequest("SCOPE", new BigDecimal("500000")), null)).getMessage());
+
+            // Trạng thái tạm ngưng/hết hạn của mã theo hạng vẫn ẩn như không tồn tại với khách vãng lai hoặc sai hạng.
+            voucher.put("voucher_status", "INACTIVE");
+            assertEquals("Mã voucher 'SCOPE' không tồn tại",
+                    assertThrows(IllegalArgumentException.class, () -> service.validateVoucher(new ValidateVoucherRequest("SCOPE", new BigDecimal("500000")), null)).getMessage());
+            assertEquals("Mã voucher 'SCOPE' không tồn tại",
+                    assertThrows(IllegalArgumentException.class, () -> service.validateVoucher(new ValidateVoucherRequest("SCOPE", new BigDecimal("500000")), 7L)).getMessage());
+            when(repository.findCustomerTier(7L)).thenReturn(tier);
+            assertThrows(IllegalStateException.class, () -> service.validateVoucher(new ValidateVoucherRequest("SCOPE", new BigDecimal("500000")), 7L));
         }
     }
 
@@ -127,6 +138,8 @@ class VoucherServiceTest {
         when(repository.findCustomerTier(7L)).thenReturn("VIP_DIAMOND");
         var sessions = mock(furniture.service.AdminSessionService.class);
         when(sessions.authenticate("Bearer vip")).thenReturn(new furniture.model.admin.AdminIdentity(3L, null, "CUSTOMER", null, 7L));
+        when(sessions.authenticate("Bearer gold")).thenReturn(new furniture.model.admin.AdminIdentity(4L, null, "CUSTOMER", null, 8L));
+        when(repository.findCustomerTier(8L)).thenReturn("GOLD");
         var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(new furniture.controller.VoucherController(service))
                 .addInterceptors(new furniture.config.AdminAccessInterceptor(sessions, mock(org.springframework.jdbc.core.JdbcTemplate.class))).build();
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/vouchers/active"))
@@ -141,8 +154,13 @@ class VoucherServiceTest {
         String body = "{\"code\":\"SCOPE\",\"subtotal\":500000,\"customerId\":7}";
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/vouchers/validate")
                 .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.error").value("Mã voucher 'SCOPE' không tồn tại"));
         verify(repository, never()).findCustomerTier(7L);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/vouchers/validate")
+                .header("Authorization", "Bearer gold").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.error").value("Mã voucher 'SCOPE' không tồn tại"));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/vouchers/validate")
                 .header("Authorization", "Bearer vip").contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())

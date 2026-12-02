@@ -208,9 +208,7 @@ public class AdminPromotionController {
 
     // POST /api/admin/promotions/{id}/vouchers — Kiểm tra kiểu và ràng buộc mã trước khi ghi voucher mới.
     @PostMapping("/{id}/vouchers")
-    public ResponseEntity<?> createVoucher(
-            @PathVariable Long id,
-            @Valid @RequestBody CreateVoucherRequest req) {
+    public ResponseEntity<?> createVoucher(@PathVariable Long id, @Valid @RequestBody CreateVoucherRequest req) {
         try {
             VoucherDto created = adminPromotionService.createVoucher(id, req);
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
@@ -293,7 +291,7 @@ public class AdminPromotionController {
         try {
             boolean archived = adminPromotionService.deleteVoucher(voucherId);
             return ResponseEntity.ok(Map.of("archived", archived, "message", archived
-                    ? "Đã lưu trữ voucher; lịch sử đơn hàng được giữ nguyên"
+                    ? "Đã vô hiệu hóa voucher; lịch sử đơn hàng được giữ nguyên"
                     : "Đã xóa vĩnh viễn voucher chưa từng sử dụng"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));

@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
+import { filterByVietnameseSearch } from '../../lib/vietnameseSearch'
 import {
   X,
   Tag,
@@ -170,13 +171,10 @@ export default function VouchersModal({
 
   // Lọc voucher trong kho
   const filteredActiveVouchers = useMemo(() => {
-    if (!searchTerm.trim()) return activeVouchers
-    const q = searchTerm.trim().toLowerCase()
-    return activeVouchers.filter(
-      (v) =>
-        (v.code || '').toLowerCase().includes(q) ||
-        (v.program_name || '').toLowerCase().includes(q) ||
-        (v.program_description || '').toLowerCase().includes(q)
+    return filterByVietnameseSearch(
+      activeVouchers,
+      searchTerm,
+      (v) => [v.code || '', v.program_name || '', v.program_description || ''].join(' '),
     )
   }, [activeVouchers, searchTerm])
 
@@ -543,10 +541,14 @@ export default function VouchersModal({
                             <span className={`status-badge ${v.approval_state?.toLowerCase()}`}>
                               {v.approval_state === 'ACTIVE'
                                 ? 'Đang hoạt động'
+                                : v.approval_state === 'ARCHIVED'
+                                ? 'Vô hiệu hóa'
                                 : v.approval_state === 'PENDING_APPROVAL'
                                 ? 'Chờ duyệt'
                                 : v.approval_state === 'EXPIRED'
                                 ? 'Đã hết hạn'
+                                : v.approval_state === 'EXHAUSTED'
+                                ? 'Đã hết'
                                 : v.approval_state === 'SCHEDULED'
                                 ? 'Chưa đến hạn'
                                 : 'Đã tạm ngừng'}
@@ -569,6 +571,10 @@ export default function VouchersModal({
                               >
                                 Ngừng
                               </button>
+                            ) : v.approval_state === 'EXHAUSTED' ? (
+                              <span className="date-hint">Đã hết lượt</span>
+                            ) : v.approval_state === 'ARCHIVED' ? (
+                              <span className="date-hint">Đã vô hiệu hóa</span>
                             ) : (
                               <button
                                 type="button"

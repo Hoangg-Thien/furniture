@@ -101,8 +101,10 @@ public class VoucherRepository {
                        pp.id AS program_id, pp.name AS program_name, pp.description AS program_description,
                        pp.status AS program_status,
                        CASE
+                         WHEN v.is_deleted = TRUE THEN 'ARCHIVED'
                          WHEN pp.status = 'DRAFT' THEN 'PENDING_APPROVAL'
                          WHEN v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) OR pp.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) THEN 'EXPIRED'
+                         WHEN v.used_quantity >= v.quantity THEN 'EXHAUSTED'
                          WHEN pp.status = 'ACTIVE' AND v.status = 'ACTIVE'
                            AND (v.start_date > CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) OR pp.start_date > CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) THEN 'SCHEDULED'
                          WHEN pp.status = 'ACTIVE' AND v.status = 'ACTIVE' AND v.quantity > v.used_quantity THEN 'ACTIVE'
