@@ -20,6 +20,7 @@ import furniture.model.admin.category.CategoryRequest;
 import furniture.model.admin.category.CategoryResponse;
 import furniture.service.AdminCategoryService;
 
+// API tìm, thêm, sửa, ẩn và xóa danh mục nội thất.
 @RestController
 @RequestMapping("/api/admin/categories")
 @CrossOrigin(origins = "*")
@@ -31,6 +32,7 @@ public class AdminCategoryController {
         this.adminCategoryService = adminCategoryService;
     }
 
+    // GET /api/admin/categories — Nhận điều kiện lọc từ giao diện và trả kết quả truy vấn.
     @GetMapping
     public ResponseEntity<List<CategoryResponse>> getAllCategories(
             @RequestParam(required = false) String search,
@@ -47,6 +49,7 @@ public class AdminCategoryController {
         return ResponseEntity.ok(list);
     }
 
+    // GET /api/admin/categories/{id} — Đọc chi tiết và báo lỗi nếu danh mục không tồn tại.
     @GetMapping("/{id}")
     public ResponseEntity<?> getCategoryById(@PathVariable Long id) {
         try {
@@ -57,6 +60,7 @@ public class AdminCategoryController {
         }
     }
 
+    // POST /api/admin/categories — Chuẩn hóa dữ liệu và chặn tên đã dùng trước khi lưu danh mục.
     @PostMapping
     public ResponseEntity<?> createCategory(@RequestBody CategoryRequest req) {
         try {
@@ -70,6 +74,7 @@ public class AdminCategoryController {
         }
     }
 
+    // PUT /api/admin/categories/{id} — Kiểm tra lại tên và ràng buộc trước khi ghi thông tin danh mục.
     @PutMapping("/{id}")
     public ResponseEntity<?> updateCategory(@PathVariable Long id, @RequestBody CategoryRequest req) {
         try {
@@ -83,6 +88,7 @@ public class AdminCategoryController {
         }
     }
 
+    // PUT /api/admin/categories/{id}/toggle-status — Đổi trạng thái danh mục và đồng bộ sản phẩm đi kèm khi được chọn.
     @PutMapping("/{id}/toggle-status")
     public ResponseEntity<?> toggleCategoryStatus(
             @PathVariable Long id,
@@ -104,6 +110,7 @@ public class AdminCategoryController {
         }
     }
 
+    // DELETE /api/admin/categories/{id} — Kiểm tra sản phẩm liên quan trước khi xóa danh mục.
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteCategory(@PathVariable Long id) {
         try {

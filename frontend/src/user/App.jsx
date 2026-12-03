@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useMemo } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   ShieldCheck,
   ArrowUpDown,
@@ -11,20 +12,26 @@ import {
   Heart,
   LogOut,
   Minus,
+  Phone,
   Plus,
   RotateCcw,
   Search,
   ShoppingBag,
   SlidersHorizontal,
   Tag,
+  TrendingUp,
+  Truck,
   Upload,
   User,
   X,
 } from 'lucide-react'
 import { loadProducts } from '../lib/products'
-import { loadCart, saveCart } from './lib/cart'
-import { isCheckoutPath } from './lib/checkout'
-import { fetchOrderById, getLocalOrders } from '../lib/orders'
+import { getApiBaseUrl, setPersistentApiBaseUrl } from '../lib/apiConfig'
+import { productImageUrl } from '../lib/productImages'
+import { filterByVietnameseSearch } from '../lib/vietnameseSearch'
+import { readCart, saveCart, cartStorageKey, CART_TIMEOUT_MS, getProductStock, limitCartToStock } from './lib/cart'
+import { FREE_SHIP_THRESHOLD, STANDARD_SHIPPING_FEE, isCheckoutPath } from './lib/checkout'
+import { fetchOrderById, previewOrder } from '../lib/orders'
 import {
   getCurrentUser,
   logoutUser,
@@ -34,18 +41,21 @@ import {
 } from '../lib/auth'
 import AuthModal from './components/AuthModal'
 import ProfileModal from './components/ProfileModal'
-import AccountModal from './components/AccountModal'
+import AccountModal, { AccountTier, MembershipModal } from './components/AccountModal'
 import OrderReviewPage from './components/OrderReviewPage'
 import MyOrdersPage from './components/MyOrdersPage'
 import NotificationsMenu from './components/NotificationsMenu'
 import VouchersModal from './components/VouchersModal'
-import AdminLayout from '../admin/AdminLayout'
-import AdminLoginPage from '../admin/AdminLoginPage'
 import NotFoundPage from './components/NotFoundPage'
+import ProductDetails from './components/ProductDetails'
 import './App.css'
 
+// Định dạng tiền theo kiểu hiển thị tiếng Việt.
 const formatPrice = (price) => `${new Intl.NumberFormat('vi-VN').format(price)}₫`
+const AdminLayout = lazy(() => import('../admin/AdminLayout'))
+const AdminLoginPage = lazy(() => import('../admin/AdminLoginPage'))
 
+// Nối các màn cửa hàng, giỏ, checkout, lịch sử và khu quản trị qua trạng thái chung.
 function App() {
   // Hệ thống định tuyến:
   // - '/orders' => lịch sử đơn hàng; '/', '/checkout', '/order-success' => cửa hàng và đặt hàng
@@ -54,7 +64,9 @@ function App() {
   function getCurrentRoute() {
     if (typeof window === 'undefined') return 'store'
     const path = window.location.pathname.toLowerCase().replace(/\/+$/, '')
+    if (/^\/products\/[1-9]\d*$/.test(path)) return path
     if (path === '/orders') return 'orders'
+    if (path === '/contact') return 'contact'
     if (path === '' || path === '/' || isCheckoutPath(path) || path.startsWith('/order-success')) return 'store'
     if (path === '/admin' || path.startsWith('/admin/')) return 'admin'
     return '404'
@@ -63,8 +75,56 @@ function App() {
   const [currentRoute, setCurrentRoute] = useState(() => getCurrentRoute())
   const [adminViewNotice, setAdminViewNotice] = useState(null)
   const [isAdminPreviewMode, setIsAdminPreviewMode] = useState(false)
+  const [contactFromProduct, setContactFromProduct] = useState(() => window.history.state?.fromStockWarning === true)
+  const [detailReturnScroll, setDetailReturnScroll] = useState(null)
+  const detailProductId = currentRoute.startsWith('/products/') ? currentRoute.split('/')[2] : null
+  const showContactBack = currentRoute === 'contact' && contactFromProduct
+  const activeRoute = useRef(currentRoute)
+  const productReturn = useRef(null)
 
+  // Ghi ngữ cảnh mở liên hệ để khách có thể quay lại sản phẩm khi cần.
+  function openContact(event, fromStockWarning = false) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    setContactFromProduct(fromStockWarning)
+    if (currentRoute === 'contact') {
+      window.history.replaceState(null, '', '/contact')
+      return
+    }
+    if (detailProductId) {
+      window.history.replaceState({ ...window.history.state, contactReturnScrollY: window.scrollY }, '')
+    }
+    window.history.pushState(fromStockWarning ? { fromStockWarning: true } : null, '', '/contact')
+    setCurrentRoute('contact')
+  }
+
+  // Đưa mã sản phẩm lên URL và ghi vị trí cuộn của danh sách.
+  function openProduct(productId) {
+    const history = window.history
+    const path = `/products/${productId}`
+    history.replaceState({ ...history.state, productReturn: { productId, scrollY: window.scrollY } }, '')
+    history.pushState({ fromProductList: true }, '', path)
+    setDetailReturnScroll(null)
+    setCurrentRoute(path)
+  }
+
+  // Trả khách về danh sách và giữ vị trí trước khi mở chi tiết.
+  function backFromProduct() {
+    if (window.history.state?.fromProductList) {
+      window.history.back()
+      return
+    }
+    productReturn.current = { sectionId: 'products' }
+    window.history.replaceState(null, '', '/')
+    setCurrentRoute('store')
+  }
+
+  // Mở lại cửa hàng từ quản trị trong phạm vi phiên hiện tại.
   function handleBackToStore(fromAdmin = false) {
+    if ((fromAdmin || currentRoute === 'admin') && (adminUser?.role === 'ADMIN' || adminUser?.role === 'STAFF')) {
+      try { sessionStorage.setItem('furniture_store_preview', 'true') } catch { /* Keep preview in memory if storage is blocked. */ }
+      setStorePreview(true)
+    }
     window.history.pushState(null, '', '/')
     setCurrentRoute('store')
     if (fromAdmin && adminUser && (adminUser.role === 'ADMIN' || adminUser.role === 'STAFF')) {
@@ -81,8 +141,15 @@ function App() {
   }
 
   useEffect(() => {
-    function handleLocationChange() {
-      setCurrentRoute(getCurrentRoute())
+    // Đồng bộ giao diện khi người dùng bấm Back hoặc Forward của trình duyệt.
+    function handleLocationChange(event) {
+      const route = getCurrentRoute()
+      setDetailReturnScroll(activeRoute.current === 'contact' && route.startsWith('/products/') ? event.state?.contactReturnScrollY : null)
+      setContactFromProduct(event.state?.fromStockWarning === true)
+      const target = route === 'store' && activeRoute.current.startsWith('/products/') ? event.state?.productReturn : null
+      productReturn.current = target ? { ...target, scrollRestoration: window.history.scrollRestoration } : null
+      if (target) window.history.scrollRestoration = 'manual'
+      setCurrentRoute(route)
     }
     // Xóa hash sót lại nếu có
     if (window.location.hash.toLowerCase().includes('admin')) {
@@ -95,6 +162,32 @@ function App() {
   }, [])
 
   const [products, setProducts] = useState([])
+  useLayoutEffect(() => {
+    activeRoute.current = currentRoute
+    if (currentRoute.startsWith('/products/')) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+    if (currentRoute === 'contact') {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      document.getElementById('contact-title')?.focus({ preventScroll: true })
+    }
+  }, [currentRoute])
+
+  useLayoutEffect(() => {
+    const target = productReturn.current
+    if (currentRoute !== 'store' || !target) return
+    if (target.sectionId) {
+      const section = document.getElementById(target.sectionId)
+      const headerHeight = document.querySelector('.site-header').offsetHeight + document.querySelector('.mobile-sub-nav').offsetHeight
+      window.scrollTo({ top: section ? section.getBoundingClientRect().top + window.scrollY - headerHeight : 0, behavior: 'instant' })
+    } else {
+      if (!products.length) return
+      document.getElementById(`product-image-${target.productId}`)?.focus({ preventScroll: true })
+      window.scrollTo({ top: target.scrollY, behavior: 'instant' })
+      window.history.scrollRestoration = target.scrollRestoration
+    }
+    productReturn.current = null
+  }, [currentRoute, products.length])
   const [catalogError, setCatalogError] = useState('')
   const [activeCategory, setActiveCategory] = useState('Tất cả')
 
@@ -117,6 +210,7 @@ function App() {
   const [appliedPriceRange, setAppliedPriceRange] = useState({ min: null, max: null })
   const [sortOrder, setSortOrder] = useState('DEFAULT')
 
+  // Áp dụng khoảng giá có sẵn cho danh sách sản phẩm.
   function handleSelectPricePreset(preset) {
     setPricePreset(preset.id)
     setAppliedPriceRange({ min: preset.min, max: preset.max, minExclusive: preset.minExclusive ?? false })
@@ -126,6 +220,7 @@ function App() {
     }
   }
 
+  // Xác thực và áp dụng hai đầu mút của khoảng giá khách nhập.
   function handleApplyCustomPrice(e) {
     if (e) e.preventDefault()
     const minVal = customMin === '' ? null : Number(customMin)
@@ -144,6 +239,7 @@ function App() {
     setAppliedPriceRange({ min: minVal, max: maxVal })
   }
 
+  // Bỏ bộ lọc giá và đưa ô nhập về trạng thái mặc định.
   function handleResetPriceFilter() {
     setPricePreset('ALL')
     setCustomMin('')
@@ -152,42 +248,133 @@ function App() {
   }
 
   const [searchTerm, setSearchTerm] = useState('')
-  const [cart, setCart] = useState(loadCart)
+  const [customerUser, setCustomerUser] = useState(getCurrentUser)
+  const cartKey = cartStorageKey(customerUser?.customerId)
+  // Khôi phục giỏ theo khách trước khi render trang đầu.
+  const [initialCart] = useState(() => readCart(cartKey))
+  const [cart, setCart] = useState(initialCart.items)
+  const syncedCart = useRef(null)
+  const [cartExpiresAt, setCartExpiresAt] = useState(initialCart.expiresAt)
+  const [cartExpired, setCartExpired] = useState(false)
   const [favorites, setFavorites] = useState([])
   const [showFavorites, setShowFavorites] = useState(false)
   const [cartOpen, setCartOpen] = useState(false)
+  const [cartQuoteState, setCartQuoteState] = useState({})
+  const [cartQuoteAttempt, setCartQuoteAttempt] = useState(0)
   const [orderOpen, setOrderOpen] = useState(false)
   const [productFormOpen, setProductFormOpen] = useState(false)
   const [productImagePreview, setProductImagePreview] = useState('')
   const [notice, setNotice] = useState('')
-  const [currentUser, setCurrentUser] = useState(() => getCurrentUser())
   const [adminUser, setAdminUser] = useState(() => getCurrentAdminUser())
+  const [storePreview, setStorePreview] = useState(() => {
+    try { return sessionStorage.getItem('furniture_store_preview') === 'true' } catch { return false }
+  })
+  const storeReadOnly = storePreview && (adminUser?.role === 'ADMIN' || adminUser?.role === 'STAFF')
+  const currentUser = storeReadOnly ? null : customerUser
+  useEffect(() => {
+    if (currentRoute === 'admin') {
+      try { sessionStorage.removeItem('furniture_store_preview') } catch { /* Preview still resets in memory. */ }
+      setStorePreview(false)
+    }
+  }, [currentRoute])
   const [authOpen, setAuthOpen] = useState(false)
+  const [welcomeOpen, setWelcomeOpen] = useState(false)
+  const welcomeDialog = useRef(null)
+  useEffect(() => {
+    if (welcomeOpen) welcomeDialog.current?.showModal()
+  }, [welcomeOpen])
   const [profileOpen, setProfileOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [membershipOpen, setMembershipOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef(null)
   const [vouchersOpen, setVouchersOpen] = useState(false)
+  const showVoucherWallet = !storeReadOnly && !!currentUser && vouchersOpen
   const [completedOrder, setCompletedOrder] = useState(null)
   const [justAddedId, setJustAddedId] = useState(null)
   const [cartBump, setCartBump] = useState(false)
   const [cartToast, setCartToast] = useState(null)
   const [activeSection, setActiveSection] = useState('home')
 
+  // Đổi phiên khách và khôi phục đúng giỏ khi mã khách thay đổi.
+  const setCurrentUser = useCallback(user => {
+    const nextCartKey = cartStorageKey(user?.customerId)
+    if (nextCartKey !== cartKey) {
+      saveCart({}, 0, cartStorageKey(null))
+      const { items, expiresAt } = readCart(nextCartKey)
+      syncedCart.current = items
+      setCart(items)
+      setCartExpiresAt(expiresAt)
+      setCartExpired(false)
+      setCartToast(null)
+      setJustAddedId(null)
+      setCartBump(false)
+      setCartOpen(false)
+      setProfileOpen(false)
+      setAccountOpen(false)
+      setMembershipOpen(false)
+      setUserMenuOpen(false)
+      setVouchersOpen(false)
+      setOrderOpen(false)
+      setCompletedOrder(null)
+      setFavorites([])
+      setShowFavorites(false)
+    }
+    setCustomerUser(user)
+  }, [cartKey])
+
   useEffect(() => {
+    // Dọn phiên khách đã hết hạn và mở lại hộp đăng nhập.
     const expireSession = () => { logoutUser(); setCurrentUser(null); setAuthOpen(true) }
     window.addEventListener('customer-session-expired', expireSession)
     return () => window.removeEventListener('customer-session-expired', expireSession)
-  }, [])
+  }, [setCurrentUser])
 
   useEffect(() => {
-    saveCart(cart)
-  }, [cart])
+    // Do not echo a storage event over a newer change made in another tab.
+    if (cart !== syncedCart.current) saveCart(cart, cartExpiresAt, cartKey)
+  }, [cart, cartExpiresAt, cartKey])
 
+  useEffect(() => {
+    if (!customerUser?.customerId) return
+    // Chuyển sang giỏ tương ứng khi định danh khách thay đổi.
+    const syncCart = event => {
+      if (event.storageArea === localStorage && (event.key === cartKey || event.key === null)) {
+        const { items, expiresAt } = readCart(cartKey)
+        syncedCart.current = items
+        setCart(items)
+        setCartExpiresAt(expiresAt)
+      }
+    }
+    window.addEventListener('storage', syncCart)
+    return () => window.removeEventListener('storage', syncCart)
+  }, [cartKey, customerUser?.customerId])
+
+  useEffect(() => {
+    if (Object.keys(cart).length === 0) return
+    // Xóa giỏ hết hạn và cập nhật trạng thái để thông báo cho khách.
+    const expire = () => {
+      if (Date.now() < cartExpiresAt) return
+      setCart({})
+      setCartExpiresAt(0)
+      setCartExpired(true)
+      setCartToast(null)
+    }
+    const timer = window.setTimeout(expire, Math.max(0, cartExpiresAt - Date.now()))
+    window.addEventListener('focus', expire)
+    document.addEventListener('visibilitychange', expire)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', expire)
+      document.removeEventListener('visibilitychange', expire)
+    }
+  }, [cart, cartExpiresAt])
+
+  // Điều hướng tới một vùng trên trang cửa hàng.
   function scrollToSection(sectionId) {
-    if (currentRoute === 'orders') {
+    if (currentRoute !== 'store') {
+      productReturn.current = { sectionId }
       handleBackToStore()
-      window.requestAnimationFrame(() => document.getElementById(sectionId === 'home' ? 'top' : sectionId)?.scrollIntoView())
       return
     }
     setActiveSection(sectionId)
@@ -213,6 +400,7 @@ function App() {
   // Tự động phát hiện section đang hiển thị trên màn hình khi cuộn trang
   useEffect(() => {
     let ticking = false
+    // Đồng bộ mục điều hướng được chọn theo vị trí cuộn thực tế.
     function handleScroll() {
       if (!ticking) {
         window.requestAnimationFrame(() => {
@@ -238,11 +426,13 @@ function App() {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
+  // Dọn phiên khách và trạng thái giao diện gắn với tài khoản đã đăng xuất.
   function handleLogout() {
-    if (isCheckoutPath(window.location.pathname)) window.history.replaceState({}, '', '/')
+    if (isCheckoutPath(window.location.pathname) || window.location.pathname === '/order-success') window.history.replaceState({}, '', '/')
     logoutUser()
     setCurrentUser(null)
     setAccountOpen(false)
+    setMembershipOpen(false)
     setOrderOpen(false)
     setCompletedOrder(null)
     setUserMenuOpen(false)
@@ -250,6 +440,7 @@ function App() {
     window.setTimeout(() => setNotice(''), 3000)
   }
 
+  // Đồng bộ hồ sơ vừa cập nhật với dữ liệu phiên dùng trên giao diện.
   function handleUserUpdate(updatedUser) {
     setCurrentUser(updatedUser)
   }
@@ -257,6 +448,7 @@ function App() {
   // Đóng user-menu khi click ra ngoài
   useEffect(() => {
     if (!userMenuOpen) return
+    // Đóng menu tài khoản khi khách bấm ra ngoài menu.
     function handleOutside(e) {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
         setUserMenuOpen(false)
@@ -268,19 +460,36 @@ function App() {
 
   useEffect(() => {
     let cancelled = false
+    let requestVersion = 0
 
-    loadProducts().then(({ products: loadedProducts, error }) => {
-      if (cancelled) return
-      if (Array.isArray(loadedProducts)) {
-        setProducts(loadedProducts)
-      }
-      setCatalogError(error?.message ?? '')
-    })
+    // Lấy lại danh sách sản phẩm và tồn từ API để giỏ dùng dữ liệu mới.
+    function refreshProducts() {
+      const version = ++requestVersion
+      loadProducts().then(({ products: loadedProducts, error }) => {
+        if (cancelled || version !== requestVersion) return
+        if (Array.isArray(loadedProducts)) {
+          setProducts(loadedProducts)
+          if (!error) setCart(currentCart => limitCartToStock(currentCart, loadedProducts))
+        }
+        setCatalogError(error?.message ?? '')
+      })
+    }
+    refreshProducts()
+    window.addEventListener('focus', refreshProducts)
+    window.addEventListener('online', refreshProducts)
+    // Tải lại tồn khi khách quay về tab cửa hàng hoặc cửa sổ có tiêu điểm.
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') refreshProducts()
+    }
+    document.addEventListener('visibilitychange', refreshWhenVisible)
 
     return () => {
       cancelled = true
+      window.removeEventListener('focus', refreshProducts)
+      window.removeEventListener('online', refreshProducts)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
-  }, [])
+  }, [cartOpen, completedOrder?.orderId])
 
   useEffect(() => {
     return () => {
@@ -289,30 +498,40 @@ function App() {
   }, [productImagePreview])
 
   useEffect(() => {
-    let cancelled = false
-    async function restoreOrderFromUrlOrStorage() {
+    let orderRequest
+    // Đọc URL checkout hoặc kết quả đơn rồi khôi phục đúng màn và dữ liệu tương ứng.
+    async function restoreOrderFromUrl() {
+      orderRequest?.abort()
+      if (storeReadOnly) return
       if (isCheckoutPath(window.location.pathname)) {
         setCompletedOrder(null)
-        if (Object.keys(loadCart()).length === 0) {
+        if (Object.keys(readCart(cartKey).items).length === 0) {
           setOrderOpen(false)
           setCartOpen(true)
           window.history.replaceState({}, '', '/')
           return
         }
-        setOrderOpen(Boolean(currentUser?.customerId))
-        if (!currentUser?.customerId) setAuthOpen(true)
+        setOrderOpen(true)
         return
       }
       if (window.location.pathname.includes('/order-success')) {
         const urlParams = new URLSearchParams(window.location.search)
         const orderIdParam = urlParams.get('id')
+        // Chuyển token từ fragment sang request đọc đơn qua hàm fetchOrderById.
+        const guestToken = new URLSearchParams(window.location.hash.slice(1)).get('token')
+        setOrderOpen(false)
+        setCompletedOrder(null)
 
         if (orderIdParam) {
+          const request = new AbortController()
+          orderRequest = request
           try {
-            const { order, items, error } = await fetchOrderById(orderIdParam)
-            if (cancelled) return
-            if (order && !error && currentUser?.customerId && String(order.customer_id) === String(currentUser.customerId)) {
+            const { order, items, error } = await fetchOrderById(orderIdParam, guestToken, request.signal)
+            if (request.signal.aborted) return
+            if (guestToken) window.history.replaceState(null, '', window.location.pathname + window.location.search)
+            if (order && !error) {
               const liveOrder = {
+                guestToken,
                 orderNumber: order.orderCode || orderIdParam,
                 orderId: order.id,
                 id: order.id,
@@ -323,7 +542,7 @@ function App() {
                 items: (items || []).map((it) => ({
                   id: it.product_id,
                   name: it.product_name,
-                  image: it.image_url,
+                  image: productImageUrl(it.image_url),
                   category: it.category_name,
                   quantity: it.quantity,
                   price: Number(it.unit_price || 0),
@@ -332,6 +551,7 @@ function App() {
                 subtotal: (items || []).reduce((sum, it) => sum + Number(it.amount || 0), 0),
                 discount_amount: Number(order.discount_amount || 0),
                 discountAmount: Number(order.discount_amount || 0),
+                discountLabel: order.discount_label,
                 total_amount: Number(order.total_amount || 0),
                 total: Number(order.total_amount || 0),
                 shippingInfo: {
@@ -346,9 +566,6 @@ function App() {
               }
               setCompletedOrder(liveOrder)
               setOrderOpen(true)
-              try {
-                localStorage.setItem('funi_last_order', JSON.stringify(liveOrder))
-              } catch (e) {}
               return
             }
           } catch (err) {
@@ -356,43 +573,35 @@ function App() {
           }
         }
 
-        // Fallback từ localStorage nếu không tìm thấy id hoặc backend offline
-        try {
-          const saved = getLocalOrders(currentUser?.customerId).find((order) =>
-            !orderIdParam || [order.orderNumber, order.orderCode, String(order.orderId ?? order.id)].includes(orderIdParam)
-          )
-          if (saved) {
-            setCompletedOrder(saved)
-            setOrderOpen(true)
-          }
-        } catch (err) {
-          console.error('Cannot restore order:', err)
-        }
+        setNotice('Không thể mở đơn hàng. Vui lòng kiểm tra kết nối và dùng đầy đủ liên kết đơn hàng đã lưu.')
       }
     }
 
-    restoreOrderFromUrlOrStorage()
+    restoreOrderFromUrl()
 
+    // Nạp lại trạng thái trang đặt hàng khi lịch sử trình duyệt thay đổi.
     function handlePopState() {
       if (isCheckoutPath(window.location.pathname) || window.location.pathname.includes('/order-success')) {
-        restoreOrderFromUrlOrStorage()
+        restoreOrderFromUrl()
       } else {
+        orderRequest?.abort()
         setOrderOpen(false)
         setCompletedOrder(null)
       }
     }
     window.addEventListener('popstate', handlePopState)
     return () => {
-      cancelled = true
+      orderRequest?.abort()
       window.removeEventListener('popstate', handlePopState)
     }
-  }, [currentUser?.customerId])
+  }, [cartKey, currentUser?.customerId, storeReadOnly])
 
   // Khóa cuộn nền khi mở giỏ hoặc đặt hàng; Escape đóng giỏ hàng.
   useEffect(() => {
     if (cartOpen || orderOpen) {
       const originalOverflow = document.body.style.overflow
       document.body.style.overflow = 'hidden'
+      // Cho phép khách dùng Escape để đóng lớp giỏ đang mở.
       const handleKeyDown = (e) => {
         if (e.key === 'Escape') setCartOpen(false)
       }
@@ -404,10 +613,10 @@ function App() {
     }
   }, [cartOpen, orderOpen])
 
-  const filteredProducts = products
-    .filter((product) => {
+  // Lọc và sắp xếp danh sách đã tải ngay trên giao diện.
+  const filteredProducts = filterByVietnameseSearch(
+    products.filter((product) => {
       const matchesCategory = activeCategory === 'Tất cả' || product.category === activeCategory
-      const matchesSearch = product.name.toLowerCase().includes(searchTerm.trim().toLowerCase())
       const matchesFav = !showFavorites || favorites.includes(product.id)
       const matchesMin = appliedPriceRange.min == null || (
         appliedPriceRange.minExclusive
@@ -415,8 +624,11 @@ function App() {
           : product.price >= appliedPriceRange.min
       )
       const matchesMax = appliedPriceRange.max == null || product.price <= appliedPriceRange.max
-      return matchesCategory && matchesSearch && matchesFav && matchesMin && matchesMax
-    })
+      return matchesCategory && matchesFav && matchesMin && matchesMax
+    }),
+    searchTerm,
+    (product) => product.name,
+  )
     .sort((a, b) => {
       if (sortOrder === 'PRICE_ASC') return a.price - b.price
       if (sortOrder === 'PRICE_DESC') return b.price - a.price
@@ -427,28 +639,58 @@ function App() {
   const cartItems = products.filter((product) => cart[product.id])
   const cartCount = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)
   const subtotal = cartItems.reduce((sum, product) => sum + product.price * cart[product.id], 0)
+  const cartQuoteKey = JSON.stringify({ cartKey, items: cartItems.map(product => ({ productId: product.id, quantity: cart[product.id] })), prices: cartItems.map(product => product.price) })
+  const cartQuote = cartQuoteState.key === cartQuoteKey ? cartQuoteState.quote : null
+  const cartQuoteError = cartQuoteState.key === cartQuoteKey ? cartQuoteState.error : null
 
+  useEffect(() => {
+    if ((!cartOpen && !showVoucherWallet) || !JSON.parse(cartQuoteKey).items.length) {
+      setCartQuoteState({})
+      return
+    }
+    const controller = new AbortController()
+    setCartQuoteState({ key: cartQuoteKey })
+    previewOrder(JSON.parse(cartQuoteKey).items, null, controller.signal, true).then(quote => {
+      if (!controller.signal.aborted) setCartQuoteState({ key: cartQuoteKey, quote })
+    }).catch(error => {
+      if (!controller.signal.aborted) setCartQuoteState({ key: cartQuoteKey, error: error.message })
+    })
+    return () => controller.abort()
+  }, [cartOpen, showVoucherWallet, cartQuoteKey, products, cartQuoteAttempt])
+
+
+  // Đổi số lượng trong giới hạn tồn rồi gia hạn giỏ nếu còn sản phẩm.
   function updateQuantity(productId, change) {
+    if (storeReadOnly) return
+    const now = Date.now()
+    setCartExpiresAt(now + CART_TIMEOUT_MS)
+    setCartExpired(false)
     const product = products.find((p) => p.id === productId)
     setCart((currentCart) => {
+      if (cartExpiresAt > 0 && now >= cartExpiresAt) currentCart = {}
       const currentQty = currentCart[productId] || 0
       const nextQuantity = currentQty + change
-      if (change > 0 && product && product.quantity !== undefined && nextQuantity > product.quantity) {
+      const stock = product ? getProductStock(product) : Infinity
+      if (change > 0 && nextQuantity > stock) {
         return currentCart
       }
       const nextCart = { ...currentCart }
       if (nextQuantity <= 0) delete nextCart[productId]
       else nextCart[productId] = nextQuantity
-      return nextCart
+      return limitCartToStock(nextCart, products)
     })
   }
 
-  function handleAddToCart(product, event) {
-    if (event) event.stopPropagation()
-    if (product.quantity !== undefined && product.quantity <= 0) return
-    const currentInCart = cart[product.id] || 0
-    if (product.quantity !== undefined && currentInCart >= product.quantity) return
-    updateQuantity(product.id, 1)
+  // Kiểm tra khả năng mua và tồn trước khi thêm số lượng vào giỏ.
+  function handleAddToCart(product, requestedOrEvent = 1) {
+    if (storeReadOnly || !product) return
+    const isEvent = requestedOrEvent && typeof requestedOrEvent === 'object' && typeof requestedOrEvent.stopPropagation === 'function'
+    if (isEvent) requestedOrEvent.stopPropagation()
+    const requestedQuantity = typeof requestedOrEvent === 'number' ? requestedOrEvent : 1
+    const currentQuantity = cartExpiresAt > Date.now() ? (cart[product.id] || 0) : 0
+    const quantity = Math.min(requestedQuantity, getProductStock(product) - currentQuantity)
+    if (quantity <= 0) return
+    updateQuantity(product.id, quantity)
 
     // 1. Phản hồi trực quan ngay trên nút
     setJustAddedId(product.id)
@@ -465,10 +707,9 @@ function App() {
     }, 600)
 
     // 3. Thông báo nổi Toast Notification
-    const newQuantity = (cart[product.id] || 0) + 1
     setCartToast({
       product,
-      quantity: newQuantity,
+      quantity,
       show: true,
     })
     window.clearTimeout(window.__cartToastTimer)
@@ -477,6 +718,7 @@ function App() {
     }, 3800)
   }
 
+  // Thêm hoặc gỡ mã sản phẩm khỏi danh sách yêu thích trong state.
   function toggleFavorite(productId) {
     setFavorites((currentFavorites) =>
       currentFavorites.includes(productId)
@@ -485,38 +727,50 @@ function App() {
     )
   }
 
+  // Kiểm tra hạn giỏ rồi đóng giỏ và mở bước thanh toán.
   function placeOrder() {
-    if (currentUser) {
-      window.history.pushState({}, '', '/checkout')
-      setCompletedOrder(null)
-      setCartOpen(false)
-      setOrderOpen(true)
-    } else {
-      setNotice('Vui lòng đăng nhập tài khoản để hoàn tất đặt hàng.')
-      setAuthOpen(true)
-      window.setTimeout(() => setNotice(''), 4000)
+    if (storeReadOnly) return
+    if (Date.now() >= cartExpiresAt) {
+      setCart({})
+      setCartExpiresAt(0)
+      setCartExpired(true)
+      return
     }
+    window.history.pushState({}, '', '/checkout')
+    if (detailProductId || currentRoute === 'contact') setCurrentRoute('store')
+    setCompletedOrder(null)
+    setCartOpen(false)
+    setOrderOpen(true)
   }
 
+  // Giữ thông tin đơn vừa tạo để hiển thị rồi xóa giỏ.
   function handleOrderSuccess(orderData) {
     if (orderData) {
       setCompletedOrder(orderData)
     }
     // Clear cart after successful order
     setCart({})
+    setCartExpiresAt(0)
+    setCartExpired(false)
   }
 
+  // Đưa các sản phẩm còn mua được của đơn cũ về giỏ theo tồn hiện tại.
   function handleReorder(items) {
+    if (storeReadOnly) return
     if (!items || items.length === 0) return
     const availableItems = items.filter((item) =>
-      products.some((product) => String(product.id) === String(item.productId || item.product_id || item.id))
+      products.some((product) => String(product.id) === String(item.productId || item.product_id || item.id) && getProductStock(product) > 0)
     )
     if (availableItems.length === 0) {
-      setNotice('Các sản phẩm trong đơn này hiện không còn được bán.')
+      setNotice('Các sản phẩm trong đơn này đã hết hàng, ngừng bán hoặc chưa xác nhận được tồn kho.')
       window.setTimeout(() => setNotice(''), 3000)
       return
     }
+    const now = Date.now()
+    setCartExpiresAt(now + CART_TIMEOUT_MS)
+    setCartExpired(false)
     setCart((prevCart) => {
+      if (cartExpiresAt > 0 && now >= cartExpiresAt) prevCart = {}
       const nextCart = { ...prevCart }
       for (const it of availableItems) {
         const pId = it.productId || it.product_id || it.id
@@ -524,20 +778,23 @@ function App() {
           nextCart[pId] = (nextCart[pId] || 0) + Math.max(1, Number(it.quantity) || 1)
         }
       }
-      return nextCart
+      return limitCartToStock(nextCart, products)
     })
     setNotice(availableItems.length < items.length
-      ? 'Đã thêm vào giỏ các sản phẩm còn bán; một số sản phẩm không còn trong danh mục.'
-      : 'Đã thêm sản phẩm từ đơn hàng vào giỏ!')
+      ? 'Đã thêm các sản phẩm còn hàng vào giỏ, với số lượng không vượt tồn kho hiện tại.'
+      : 'Đã cập nhật giỏ hàng theo tồn kho hiện tại; số lượng mua lại không vượt quá số còn hàng.')
     window.setTimeout(() => setNotice(''), 3000)
     setCartOpen(true)
+    return true
   }
 
+  // Mở thông tin của đơn được chọn trong khu mua hàng.
   function handleViewOrderDetail(order) {
     setCompletedOrder(order)
     setOrderOpen(true)
   }
 
+  // Chuyển URL và giao diện sang lịch sử đơn, đồng thời đóng các hộp đang mở.
   function handleOpenMyOrders(event) {
     if (event?.metaKey || event?.ctrlKey || event?.shiftKey || event?.altKey) return
     event?.preventDefault()
@@ -550,21 +807,25 @@ function App() {
     window.scrollTo(0, 0)
   }
 
+  // Tạo URL tạm từ file ảnh để biểu mẫu hiển thị trước.
   function previewProductImage(event) {
     const file = event.target.files?.[0]
     if (file) setProductImagePreview(URL.createObjectURL(file))
   }
 
+  // Giữ biểu mẫu xem trước tại chỗ và báo rằng thao tác này chưa lưu sản phẩm.
   function submitProductForm(event) {
     event.preventDefault()
     setNotice('Đây mới là giao diện xem trước. Sản phẩm chưa được lưu vì backend chưa hỗ trợ thêm sản phẩm.')
     window.setTimeout(() => setNotice(''), 5000)
   }
 
+  // Nhận định danh quản trị sau khi đăng nhập thành công.
   function handleAdminLoginSuccess(user) {
     setAdminUser(user)
   }
 
+  // Dọn phiên quản trị và cập nhật trạng thái màn hình.
   function handleAdminLogout() {
     logoutAdminUser()
     window.history.replaceState(null, '', '/admin')
@@ -578,25 +839,31 @@ function App() {
 
     if (!hasAdminAccess) {
       return (
+        <Suspense fallback={<p role="status">Đang tải trang quản trị...</p>}>
         <AdminLoginPage
           onLoginSuccess={handleAdminLoginSuccess}
           onBackToStore={() => handleBackToStore(false)}
         />
+        </Suspense>
       )
     }
 
     return (
+      <Suspense fallback={<p role="status">Đang tải trang quản trị...</p>}>
       <AdminLayout
         currentUser={adminUser}
         onLogout={handleAdminLogout}
         onBackToStore={() => handleBackToStore(true)}
       />
+      </Suspense>
     )
   }
 
   if (currentRoute === '404') {
     return <NotFoundPage onBackToStore={handleBackToStore} />
   }
+
+  const detailProduct = detailProductId && products.find(product => String(product.id) === detailProductId)
 
   return (
     <div className="storefront">
@@ -740,11 +1007,15 @@ function App() {
           </div>
         </div>
       )}
+      {storeReadOnly && (
+        <div className="toast admin-store-notice" role="status">Bạn đang xem cửa hàng với vai trò {adminUser?.role === 'ADMIN' ? 'admin' : 'nhân viên'}. Chỉ xem, không thể mua hàng.</div>
+      )}
       <div className="announcement">
-        <span>Giao hàng miễn phí cho đơn từ 2.000.000₫</span>
+        <span>Giao hàng miễn phí cho đơn từ {formatPrice(FREE_SHIP_THRESHOLD)}</span>
         <span className="announcement-note">Thiết kế tử tế, sống an yên</span>
       </div>
 
+      <div className={detailProductId || showContactBack ? 'store-toolbar store-toolbar-detail' : 'store-toolbar'}>
       <header className="site-header">
         <a
           className="wordmark"
@@ -770,7 +1041,7 @@ function App() {
             Trang chủ
           </a>
           <a
-            className={currentRoute === 'store' && activeSection === 'products' ? 'nav-active' : ''}
+            className={detailProductId || (currentRoute === 'store' && activeSection === 'products') ? 'nav-active' : ''}
             href="#products"
             onClick={(e) => {
               e.preventDefault()
@@ -789,6 +1060,7 @@ function App() {
           >
             Câu chuyện FuniStore
           </a>
+          <a className={currentRoute === 'contact' ? 'nav-active' : ''} aria-current={currentRoute === 'contact' ? 'page' : undefined} href="/contact" onClick={openContact}>Liên hệ</a>
         </nav>
         <div className="header-actions">
         <label className="search-box">
@@ -799,10 +1071,12 @@ function App() {
               value={searchTerm}
               onChange={(event) => {
                 setSearchTerm(event.target.value)
-                if (currentRoute === 'orders') scrollToSection('products')
+                if (currentRoute !== 'store') scrollToSection('products')
               }}
             />
           </label>
+          {storeReadOnly && <a className="user-logged-box" href="/admin"><User size={15} /><span>{adminUser.fullName || adminUser.username} · {adminUser.role === 'ADMIN' ? 'Admin' : 'Nhân viên'}</span></a>}
+          {!storeReadOnly && <>
           <NotificationsMenu
             key={`notifications-${currentUser?.customerId || 'guest'}`}
             customerId={currentUser?.customerId}
@@ -820,9 +1094,11 @@ function App() {
             onClick={() => setCartOpen(true)}
             aria-label={`Mở giỏ hàng, ${cartCount} sản phẩm`}
           >
-            <ShoppingBag size={19} strokeWidth={1.7} />
-            <span>Giỏ hàng</span>
-            <span className="bag-count">{cartCount}</span>
+            <span className="bag-icon">
+              <ShoppingBag size={19} strokeWidth={1.7} />
+              <span className="bag-count">{cartCount}</span>
+            </span>
+            <span className="bag-label">Giỏ hàng</span>
           </button>
           {currentUser ? (
             <div className="user-menu-wrapper" ref={userMenuRef}>
@@ -845,7 +1121,10 @@ function App() {
               {userMenuOpen && (
                 <div className="user-dropdown-menu" role="menu">
                   <div className="user-dropdown-header">
-                    <span className="user-dropdown-name">{currentUser.fullName || currentUser.username}</span>
+                    <div className="account-avatar-name-row">
+                      <span className="user-dropdown-name">{currentUser.fullName || currentUser.username}</span>
+                      {currentUser.userId != null && <AccountTier key={currentUser.userId} userId={currentUser.userId} />}
+                    </div>
                     <span className="user-dropdown-sub">@{currentUser.username}</span>
                   </div>
                   <div className="user-dropdown-divider" />
@@ -876,6 +1155,12 @@ function App() {
                   >
                     <Tag size={15} /> Voucher của tôi
                   </button>
+                  <button className="user-dropdown-item" role="menuitem" type="button" onClick={() => {
+                    setUserMenuOpen(false)
+                    setMembershipOpen(true)
+                  }}>
+                    <TrendingUp size={15} /> Xem hạng thành viên
+                  </button>
                   <div className="user-dropdown-divider" />
                   <button
                     className="user-dropdown-item user-dropdown-item--logout"
@@ -898,6 +1183,7 @@ function App() {
               <span>Đăng nhập</span>
             </button>
           )}
+          </>}
         </div>
       </header>
 
@@ -912,7 +1198,7 @@ function App() {
         </button>
         <button
           type="button"
-          className={`mobile-nav-chip ${currentRoute === 'store' && activeSection === 'products' ? 'active' : ''}`}
+          className={`mobile-nav-chip ${detailProductId || (currentRoute === 'store' && activeSection === 'products') ? 'active' : ''}`}
           onClick={() => scrollToSection('products')}
         >
           Sản phẩm
@@ -924,10 +1210,48 @@ function App() {
         >
           Câu chuyện FuniStore
         </button>
+        <a className={`mobile-nav-chip ${currentRoute === 'contact' ? 'active' : ''}`} aria-current={currentRoute === 'contact' ? 'page' : undefined} href="/contact" onClick={openContact}>Liên hệ</a>
       </nav>
+      {(detailProductId || showContactBack) && <div className="product-detail-nav">
+        <button type="button" onClick={showContactBack ? () => window.history.back() : backFromProduct}>
+          <ArrowLeft size={20} /> {showContactBack ? 'Quay lại chi tiết sản phẩm' : 'Quay lại sản phẩm'}
+        </button>
+      </div>}
+      </div>
 
-      {currentRoute === 'orders' ? (
-        currentUser?.customerId ? (
+      {detailProductId ? (
+        <ProductDetails
+          key={detailProductId}
+          productId={detailProductId}
+          product={detailProduct}
+          cartQuantity={cart[detailProductId] || 0}
+          returnScrollY={detailReturnScroll}
+          onContact={event => openContact(event, true)}
+          onChangeQuantity={storeReadOnly ? undefined : change => {
+            if (change > 0) handleAddToCart(detailProduct, change)
+            else updateQuantity(detailProductId, change)
+          }}
+        />
+      ) : currentRoute === 'contact' ? (
+        <main className="contact-page">
+          <div className="contact-intro">
+            <h1 id="contact-title" tabIndex={-1}>Liên hệ FuniStore</h1>
+            <p>Gọi cho cửa hàng để hỏi về sản phẩm, đặt số lượng lớn hoặc được hỗ trợ với đơn hàng của bạn.</p>
+            <a className="contact-phone" href="tel:19006868"><Phone size={20} aria-hidden="true" /> 1900 6868</a>
+          </div>
+          <section key={currentUser?.customerId ?? 'guest'} className="contact-support" aria-labelledby="contact-support-title">
+            <h2 id="contact-support-title">Thông tin liên hệ của bạn</h2>
+            <p>Chuẩn bị thông tin để cung cấp cho cửa hàng khi gọi hotline.</p>
+            <div className="contact-fields">
+              <label>Họ và tên<input name="fullName" autoComplete="name" defaultValue={currentUser?.fullName ?? ''} /></label>
+              <label>Email<input type="email" name="email" autoComplete="email" defaultValue={currentUser?.email ?? ''} /></label>
+              <label>Số điện thoại<input type="tel" name="phone" autoComplete="tel" defaultValue={currentUser?.phone ?? ''} /></label>
+              <label>Nội dung cần liên hệ (không bắt buộc)<textarea name="message" rows={4} /></label>
+            </div>
+          </section>
+        </main>
+      ) : currentRoute === 'orders' ? (
+        !storeReadOnly && currentUser?.customerId ? (
           <MyOrdersPage
             key={`orders-${currentUser.customerId}`}
             onClose={handleBackToStore}
@@ -939,8 +1263,8 @@ function App() {
         ) : (
           <main className="orders-page shopee-orders-empty" id="top">
             <h1>Lịch sử đơn hàng</h1>
-            <p>Đăng nhập để xem và theo dõi đơn hàng của bạn.</p>
-            <button className="shopee-btn shopee-btn-detail" type="button" onClick={() => setAuthOpen(true)}>Đăng nhập</button>
+            <p>{storeReadOnly ? 'Chế độ xem cửa hàng không hỗ trợ mua hàng hoặc xem đơn hàng cá nhân.' : 'Đăng nhập để xem và theo dõi đơn hàng của bạn.'}</p>
+            {!storeReadOnly && <button className="shopee-btn shopee-btn-detail" type="button" onClick={() => setAuthOpen(true)}>Đăng nhập</button>}
           </main>
         )
       ) : (
@@ -1088,17 +1412,26 @@ function App() {
 
           {catalogError && (
             <p className="catalog-note" role="status">
-              Chưa tải được sản phẩm từ backend; đang hiển thị dữ liệu mẫu.
+              Chưa tải được tồn kho mới nhất. Hãy kiểm tra kết nối và backend.{' '}
+              <button type="button" onClick={() => window.dispatchEvent(new Event('focus'))}>Thử lại</button>{' '}
+              <button type="button" onClick={() => {
+                const next = window.prompt('Nhập link server (ví dụ https://....trycloudflare.com):', getApiBaseUrl())
+                if (next === null) return
+                setPersistentApiBaseUrl(next)
+                window.location.reload()
+              }}>Đổi link server</button>
             </p>
           )}
 
           {filteredProducts.length > 0 ? (
             <div className="product-grid">
               {filteredProducts.map((product, index) => {
-                const isOutOfStock = product.quantity !== undefined && product.quantity <= 0
-                const isLowStock = !isOutOfStock && product.quantity !== undefined && product.quantity < 5
+                const stock = getProductStock(product)
+                const isUnconfirmed = product.quantity == null
+                const isOutOfStock = !isUnconfirmed && stock <= 0
+                const isLowStock = !isUnconfirmed && !isOutOfStock && stock < 5
                 const inCartQty = cart[product.id] || 0
-                const isMaxInCart = product.quantity !== undefined && inCartQty >= product.quantity
+                const isMaxInCart = isUnconfirmed || inCartQty >= stock
 
                 return (
                   <article
@@ -1107,7 +1440,9 @@ function App() {
                     style={{ '--item-index': index }}
                   >
                     <div className="product-image-wrap">
-                      <img className="product-image" src={product.image} alt={product.name} />
+                      <button type="button" id={`product-image-${product.id}`} className="product-detail-trigger" onClick={() => openProduct(product.id)} aria-label={`Xem chi tiết ${product.name}`}>
+                        <img className="product-image" src={product.image} alt={product.name} loading={index < 4 ? 'eager' : 'lazy'} decoding="async" />
+                      </button>
                       {product.badge && <span className="product-badge">{product.badge}</span>}
 
                       {/* Lớp phủ làm mờ và thông báo khi hết hàng (0 cái) */}
@@ -1120,9 +1455,9 @@ function App() {
 
                       {/* Tag thông báo khi sắp hết hàng (< 5 cái) */}
                       {!isOutOfStock && isLowStock && (
-                        <span className="product-stock-tag low-stock" title={`Chỉ còn ${product.quantity} sản phẩm trong kho`}>
+                        <span className="product-stock-tag low-stock" title={`Chỉ còn ${stock} sản phẩm trong kho`}>
                           <AlertTriangle size={11} strokeWidth={2.4} />
-                          <span>Sắp hết (còn {product.quantity})</span>
+                          <span>Sắp hết (còn {stock})</span>
                         </span>
                       )}
 
@@ -1143,7 +1478,9 @@ function App() {
                         <Heart size={19} strokeWidth={1.7} fill={favorites.includes(product.id) ? 'currentColor' : 'none'} />
                       </button>
 
-                      {isOutOfStock ? (
+                      {storeReadOnly ? (
+                        <button className="quick-add" type="button" disabled><span>Chỉ xem</span></button>
+                      ) : isOutOfStock ? (
                         <button
                           className="quick-add is-out-of-stock-btn"
                           type="button"
@@ -1188,18 +1525,29 @@ function App() {
                           <AlertCircle size={11} /> Hết hàng
                         </span>
                       ) : isLowStock ? (
-                        <span className="product-status-label low" title={`Kho chỉ còn ${product.quantity} sản phẩm`}>
-                          <AlertTriangle size={11} /> Sắp hết ({product.quantity})
+                        <span className="product-status-label low" title={`Kho chỉ còn ${stock} sản phẩm`}>
+                          <AlertTriangle size={11} /> Sắp hết ({stock})
                         </span>
                       ) : (
                         <span className="product-rating">Funi chọn</span>
                       )}
                     </div>
                     <h3>{product.name}</h3>
+                    {(product.quantity == null || product.quantity <= 5) && (
+                      <p className="product-stock">{product.quantity == null ? 'Chưa xác nhận tồn kho' : product.quantity === 0 ? 'Hết hàng' : `Còn ${product.quantity} sản phẩm`}</p>
+                    )}
                     <div className="product-price-row">
-                      <strong>{formatPrice(product.price)}</strong>
-                      {product.oldPrice && <del>{formatPrice(product.oldPrice)}</del>}
+                      {product.discountPercent > 0 && product.discountedPrice != null ? <>
+                        <del aria-label="Giá gốc">{formatPrice(product.price)}</del>
+                        <span className="product-discount-badge">-{product.discountPercent}%</span>
+                        <strong aria-label="Giá ưu đãi">{formatPrice(product.discountedPrice)}</strong>
+                      </> : <strong>{formatPrice(product.price)}</strong>}
                     </div>
+                    {product.discountPercent > 0 && product.discountedPrice != null && <p className="product-offer-note">Tự động áp dụng trong giỏ hàng</p>}
+                    {product.soldQuantity != null && <div className="product-sales-row">
+                      {product.bestSeller && <span className="product-bestseller" title="Top 3 sản phẩm bán nhiều nhất từ đơn hoàn thành trong 30 ngày gần đây"><TrendingUp size={13} aria-hidden="true" />Bán chạy</span>}
+                      <span className="product-sold-count" title="Số sản phẩm trong các đơn đã hoàn thành">Đã bán {new Intl.NumberFormat('vi-VN').format(product.soldQuantity)}</span>
+                    </div>}
                   </article>
                 )
               })}
@@ -1264,7 +1612,7 @@ function App() {
 
       {/* Thông báo nổi (Toast Notification) xác nhận thêm vào giỏ hàng */}
       {cartToast?.show && (
-        <aside className="cart-toast" role="status" aria-live="polite">
+        <aside className={detailProductId ? 'cart-toast cart-toast-compact' : 'cart-toast'} role="status" aria-live="polite">
           <div className="cart-toast-thumb-wrap">
             <img src={cartToast.product.image} alt="" />
             <span className="cart-toast-badge">
@@ -1275,10 +1623,10 @@ function App() {
             <div className="cart-toast-headline">
               <span className="cart-toast-status">Đã thêm vào giỏ</span>
               <span className="cart-toast-dot">•</span>
-              <span className="cart-toast-qty">x{cartToast.quantity}</span>
+              <span className="cart-toast-qty">+{cartToast.quantity}</span>
             </div>
             <p className="cart-toast-name">{cartToast.product.name}</p>
-            <p className="cart-toast-price">{formatPrice(cartToast.product.price)}</p>
+            {!detailProductId && <p className="cart-toast-price">{formatPrice(cartToast.product.price)}</p>}
           </div>
           <div className="cart-toast-actions">
             <button
@@ -1304,7 +1652,7 @@ function App() {
         </aside>
       )}
 
-      {cartOpen && (
+      {!storeReadOnly && cartOpen && (
         <div className="cart-layer" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setCartOpen(false)
         }}>
@@ -1313,29 +1661,43 @@ function App() {
               <div><p className="eyebrow">GIỎ HÀNG CỦA BẠN</p><h2 id="cart-title">Món đã chọn <span>({cartCount})</span></h2></div>
               <button className="icon-button close-cart" type="button" aria-label="Đóng giỏ hàng" onClick={() => setCartOpen(false)}><X size={21} /></button>
             </div>
+            <p className="cart-expiry-notice" role="status">
+              {cartExpired ? `Giỏ hàng đã được xóa sau ${CART_TIMEOUT_MS / 60000} phút không cập nhật. Bạn có thể chọn lại sản phẩm.`
+                : `Giỏ hàng tự xóa sau ${CART_TIMEOUT_MS / 60000} phút không thêm hàng hoặc đổi số lượng. Sản phẩm chưa được giữ chỗ.`}
+            </p>
             {cartItems.length ? (
               <>
                 <div className="cart-items">
-                  {cartItems.map((product) => (
+                  {cartItems.map((product) => {
+                    const itemDiscount = cartQuote?.itemDiscounts?.find(item => String(item.productId) === String(product.id))
+                    return (
                     <div className="cart-item" key={product.id}>
                       <img src={product.image} alt="" />
                       <div className="cart-item-info">
                         <span>{product.category}</span>
                         <h3>{product.name}</h3>
-                        <strong>{formatPrice(product.price)}</strong>
+                        {itemDiscount ? <div className="item-offer-prices"><del>{formatPrice(itemDiscount.originalAmount)}</del><strong>{formatPrice(itemDiscount.finalAmount)}</strong><span className="item-offer-badge">Đã giảm {formatPrice(itemDiscount.discountAmount)}</span></div>
+                          : <strong>{formatPrice((cartQuote?.items.find(item => item.productId === product.id)?.unitPrice ?? product.price) * cart[product.id])}</strong>}
                         <div className="quantity-control">
                           <button type="button" aria-label={`Giảm số lượng ${product.name}`} onClick={() => updateQuantity(product.id, -1)}><Minus size={13} /></button>
                           <span>{cart[product.id]}</span>
-                          <button type="button" aria-label={`Tăng số lượng ${product.name}`} disabled={product.quantity !== undefined && (cart[product.id] || 0) >= product.quantity} title={product.quantity !== undefined && (cart[product.id] || 0) >= product.quantity ? "Đã đạt số lượng tồn kho tối đa" : "Tăng số lượng"} onClick={() => updateQuantity(product.id, 1)}><Plus size={13} /></button>
+                          <button type="button" aria-label={`Tăng số lượng ${product.name}`} disabled={(cart[product.id] || 0) >= getProductStock(product)} title={(cart[product.id] || 0) >= getProductStock(product) ? "Đã đạt số lượng tồn kho tối đa" : "Tăng số lượng"} onClick={() => updateQuantity(product.id, 1)}><Plus size={13} /></button>
                         </div>
+                        <small>{product.quantity == null ? 'Chưa xác nhận tồn kho' : `Tối đa ${product.quantity} sản phẩm theo tồn kho hiện tại`}</small>
                       </div>
                     </div>
-                  ))}
+                  )})}
                 </div>
                 <div className="cart-summary">
-                  <div className="subtotal"><span>Tạm tính</span><strong>{formatPrice(subtotal)}</strong></div>
-                  <p>Phí giao hàng sẽ được xác nhận khi đặt hàng.</p>
-                  <button className="checkout-button" type="button" onClick={placeOrder}>Tiếp tục đặt hàng <ArrowRight size={17} /></button>
+                  {cartQuote ? <>
+                    {cartQuote.discountAmount > 0 && <div className="cart-promotion"><span>Ưu đãi sản phẩm</span><strong>−{formatPrice(cartQuote.discountAmount)}</strong></div>}
+                    <div className="subtotal"><span>Tạm tính sau ưu đãi</span><strong>{formatPrice(cartQuote.subtotal - cartQuote.discountAmount)}</strong></div>
+                    <div className="cart-shipping-fee"><span>Phí giao hàng</span><strong>{cartQuote.shippingFee === 0 ? 'Miễn phí' : formatPrice(cartQuote.shippingFee)}</strong></div>
+                    <div className="cart-payable"><span>Tổng dự kiến</span><strong>{formatPrice(cartQuote.totalAmount)}</strong></div>
+                  </>
+                    : cartQuoteError ? <div className="cart-price-feedback" role="alert">{cartQuoteError} <button type="button" onClick={() => setCartQuoteAttempt(attempt => attempt + 1)}>Thử lại</button></div>
+                    : <p role="status">Đang kiểm tra giá...</p>}
+                  <button className="checkout-button" type="button" disabled={!cartQuote || !!catalogError || cartItems.some(product => cart[product.id] > getProductStock(product))} onClick={placeOrder}>Tiếp tục đặt hàng <ArrowRight size={17} /></button>
                 </div>
               </>
             ) : (
@@ -1344,7 +1706,7 @@ function App() {
                   <ShoppingBag size={32} strokeWidth={1.5} />
                 </div>
                 <h3>Giỏ hàng đang trống</h3>
-                <p>Thêm một món đồ bạn thích, FuniStore giữ giúp bạn ở đây.</p>
+                <p>Thêm một món đồ bạn thích để tiếp tục mua sắm.</p>
                 <button type="button" onClick={() => setCartOpen(false)}>Tiếp tục khám phá</button>
               </div>
             )}
@@ -1455,26 +1817,48 @@ function App() {
           </section>
         </div>
       )}
-      <AuthModal
-        isOpen={authOpen}
+      {!storeReadOnly && authOpen && <AuthModal
         onClose={() => setAuthOpen(false)}
         onAuthSuccess={(user) => {
           setCurrentUser(user)
-          setNotice(`Xin chào ${user.fullName || user.username}!`)
-          setTimeout(() => setNotice(''), 3500)
+          setWelcomeOpen(user.role === 'CUSTOMER' && user.customerTier === 'NEW')
         }}
-      />
+      />}
+      {!storeReadOnly && welcomeOpen && currentUser && (
+        <dialog ref={welcomeDialog} className="shipping-welcome" aria-labelledby="shipping-welcome-title"
+          aria-describedby="shipping-welcome-description shipping-welcome-members" onClose={() => setWelcomeOpen(false)}>
+          <div className="shipping-welcome-layout">
+            <div className="shipping-welcome-photo" aria-hidden="true" />
+            <form method="dialog" className="shipping-welcome-content">
+              <button type="submit" className="shipping-welcome-close" aria-label="Đóng thông báo"><X size={20} /></button>
+              <header className="shipping-welcome-heading">
+                <span><Truck size={22} aria-hidden="true" /></span>
+                <h2 id="shipping-welcome-title">Miễn phí giao hàng</h2>
+              </header>
+              <p id="shipping-welcome-description" className="shipping-welcome-threshold">
+                <span>Tiền hàng sau ưu đãi từ</span>
+                <strong>{formatPrice(FREE_SHIP_THRESHOLD)}</strong>
+              </p>
+              <p id="shipping-welcome-members">Dưới mức này, phí giao hàng là {formatPrice(STANDARD_SHIPPING_FEE)}.</p>
+              <button type="submit" className="auth-submit-btn">Tiếp tục mua sắm <ArrowRight size={17} aria-hidden="true" /></button>
+            </form>
+          </div>
+        </dialog>
+      )}
       <ProfileModal
-        isOpen={profileOpen}
+        isOpen={!storeReadOnly && profileOpen}
         user={currentUser}
         onClose={() => setProfileOpen(false)}
         onLogout={handleLogout}
         onOpenMyOrders={handleOpenMyOrders}
       />
-      <VouchersModal
-        isOpen={vouchersOpen}
+      {showVoucherWallet && <VouchersModal
+        key={cartKey}
         onClose={() => setVouchersOpen(false)}
         currentUser={currentUser}
+        cartSubtotal={cartCount === 0 ? 0 : cartQuote?.subtotal ?? null}
+        cartPriceError={cartQuoteError || catalogError}
+        onRetryCartPrice={cartQuoteError ? () => setCartQuoteAttempt(attempt => attempt + 1) : undefined}
         onUseVoucher={(code) => {
           setCartOpen(true)
           setNotice(`Nhập mã ${code} ở bước đặt hàng để áp dụng ưu đãi.`)
@@ -1483,18 +1867,24 @@ function App() {
         onOpenStore={() => {
           document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })
         }}
-      />
-      <AccountModal
-        isOpen={accountOpen}
+      />}
+      {!storeReadOnly && accountOpen && currentUser && <AccountModal
         user={currentUser}
         onClose={() => setAccountOpen(false)}
         onUserUpdate={handleUserUpdate}
-      />
-      {orderOpen && (
+      />}
+      {currentUser?.userId != null && membershipOpen && <MembershipModal
+        key={currentUser.userId}
+        user={currentUser}
+        onClose={() => setMembershipOpen(false)}
+        onViewVouchers={() => { setMembershipOpen(false); setVouchersOpen(true) }}
+      />}
+      {!storeReadOnly && orderOpen && (
         <OrderReviewPage
           key={currentUser?.customerId || 'guest'}
           cartItems={cartItems}
           cart={cart}
+          cartExpiresAt={cartExpiresAt}
           subtotal={subtotal}
           currentUser={currentUser}
           catalogProducts={products}

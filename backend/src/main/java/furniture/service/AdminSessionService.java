@@ -13,6 +13,7 @@ import furniture.model.LoginRequest;
 import furniture.model.admin.AdminIdentity;
 import furniture.util.PasswordUtil;
 
+// Quản lý token phiên dùng chung cho đăng nhập khách và quản trị.
 @Service
 public class AdminSessionService {
     private final JdbcTemplate jdbc;
@@ -24,6 +25,7 @@ public class AdminSessionService {
         this.auth = auth;
     }
 
+    // Xác thực tài khoản rồi cấp phiên quản trị cho ADMIN hoặc STAFF.
     public Map<String, Object> login(LoginRequest request) {
         AuthResponse user = auth.login(request);
         if (!List.of("ADMIN", "STAFF").contains(user.role())) {
@@ -34,6 +36,7 @@ public class AdminSessionService {
         return Map.of("user", user, "accessToken", token, "staffType", identity.staffType() == null ? "" : identity.staffType());
     }
 
+    // Lưu mã băm và thời điểm hết hạn của token, rồi trả token gốc cho client.
     public String issueToken(Long userId) {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
@@ -44,6 +47,7 @@ public class AdminSessionService {
         return token;
     }
 
+    // Đối chiếu mã băm token, hạn phiên và trạng thái tài khoản để khôi phục định danh.
     public AdminIdentity authenticate(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ") || authorization.length() > 200) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập lại");
@@ -63,6 +67,7 @@ public class AdminSessionService {
         return identities.get(0);
     }
 
+    // Xóa phiên ứng với token gửi trong header Authorization.
     public void logout(String authorization) {
         authenticate(authorization);
         jdbc.update("DELETE FROM public.admin_sessions WHERE token_hash = ?", PasswordUtil.hash(authorization.substring(7)));

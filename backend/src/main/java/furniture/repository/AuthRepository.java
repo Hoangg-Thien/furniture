@@ -9,6 +9,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
+// SQL tài khoản đăng nhập và hồ sơ khách trong luồng xác thực.
 @Repository
 public class AuthRepository {
 
@@ -18,6 +19,7 @@ public class AuthRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Lấy ID được DB sinh sau câu INSERT qua KeyHolder.
     private Long extractId(KeyHolder keyHolder) {
         Map<String, Object> keys = keyHolder.getKeys();
         if (keys != null) {
@@ -35,6 +37,7 @@ public class AuthRepository {
         }
     }
 
+    // Đếm tên đăng nhập trùng trước khi đăng ký.
     public int countByUsername(String username) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.users WHERE LOWER(username) = LOWER(?)",
@@ -43,6 +46,7 @@ public class AuthRepository {
         return count != null ? count : 0;
     }
 
+    // Đếm hồ sơ khách đã dùng email đăng ký.
     public int countByEmail(String email) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.customers WHERE LOWER(email) = LOWER(?)",
@@ -51,6 +55,7 @@ public class AuthRepository {
         return count != null ? count : 0;
     }
 
+    // Kiểm tra email trùng ngoài tài khoản đang chỉnh hồ sơ.
     public int countByEmailExcludingUserId(String email, Long userId) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.customers WHERE LOWER(email) = LOWER(?) AND user_id != ?",
@@ -60,6 +65,7 @@ public class AuthRepository {
         return count != null ? count : 0;
     }
 
+    // Thêm tài khoản với vai trò và mật khẩu đã băm.
     public Long insertUser(String username, String passwordHash, String role) {
         KeyHolder userKeyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -74,6 +80,7 @@ public class AuthRepository {
         return extractId(userKeyHolder);
     }
 
+    // Lưu hồ sơ khách gắn với mã tài khoản vừa được cấp.
     public Long insertCustomer(Long userId, String role, String fullName, String email, String phone, String address) {
         KeyHolder customerKeyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -91,6 +98,7 @@ public class AuthRepository {
         return extractId(customerKeyHolder);
     }
 
+    // Tra tài khoản và hồ sơ tương ứng theo thông tin đăng nhập.
     public List<Map<String, Object>> findUserWithCustomerByIdentifier(String identifier) {
         return jdbcTemplate.queryForList("""
                 SELECT u.id AS user_id, u.username, u.password_hash, u.role, u.is_active,
@@ -111,6 +119,7 @@ public class AuthRepository {
                 """, identifier, identifier, identifier);
     }
 
+    // Ghép tài khoản và hồ sơ bằng mã tài khoản.
     public List<Map<String, Object>> findUserWithCustomerById(Long userId) {
         return jdbcTemplate.queryForList("""
                 SELECT u.id AS user_id, u.username, u.password_hash, u.role,
@@ -127,21 +136,31 @@ public class AuthRepository {
                 """, userId);
     }
 
+    // Chỉ thay mã băm cũ nếu giá trị lưu vẫn khớp với lần xác thực.
+    public void upgradePassword(Long userId, String previousHash, String newPasswordHash) {
+        jdbcTemplate.update("UPDATE public.users SET password_hash = ? WHERE id = ? AND password_hash = ?",
+                newPasswordHash, userId, previousHash);
+    }
+
+    // Lưu mã băm sau khi xác nhận đổi mật khẩu.
     public void updatePassword(Long userId, String newPasswordHash) {
         jdbcTemplate.update("UPDATE public.users SET password_hash = ? WHERE id = ?", newPasswordHash, userId);
         jdbcTemplate.update("DELETE FROM public.admin_sessions WHERE user_id = ?", userId);
     }
 
+    // Cập nhật thông tin hồ sơ theo ID tài khoản liên kết.
     public void updateCustomer(Long userId, String fullName, String email, String phone, String address) {
         jdbcTemplate.update(
                 "UPDATE public.customers SET full_name = ?, email = ?, phone = ?, address = ? WHERE user_id = ?",
                 fullName, email, phone, address, userId);
     }
 
+    // Cung cấp dữ liệu tài khoản cho thao tác liệt kê.
     public List<Map<String, Object>> findAllUsers() {
         return jdbcTemplate.queryForList("SELECT id, username, role, is_active, created_at FROM public.users ORDER BY id ASC");
     }
 
+    // Cung cấp dữ liệu hồ sơ khách cho thao tác liệt kê.
     public List<Map<String, Object>> findAllCustomers() {
         return jdbcTemplate.queryForList("SELECT id, user_id, full_name, email, phone, address, role, created_at FROM public.customers ORDER BY id ASC");
     }

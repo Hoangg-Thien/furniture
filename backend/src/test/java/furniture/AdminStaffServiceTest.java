@@ -24,6 +24,7 @@ import furniture.repository.AdminStaffRepository;
 import furniture.repository.AdminUserRepository;
 import furniture.service.AdminStaffService;
 
+// Kiểm tra hồ sơ nhân viên và tài khoản liên kết.
 @ExtendWith(MockitoExtension.class)
 public class AdminStaffServiceTest {
 

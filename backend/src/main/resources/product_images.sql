@@ -1,3 +1,4 @@
+-- Bổ sung cấu trúc lưu album ảnh của sản phẩm.
 -- Replace only the original sample URLs; preserve images changed by the admin.
 UPDATE public.products p
 SET image_url = replacement.image_url

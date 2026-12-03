@@ -1,4 +1,11 @@
+server:
+  port: ${PORT:8080}
+
 spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 25MB
   application:
     name: demo
   jackson:
@@ -6,10 +13,13 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
   datasource:
     # Kết nối trực tiếp Supabase PostgreSQL
-    url: jdbc:postgresql://aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require
+    url: jdbc:postgresql://aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres?sslmode=require&prepareThreshold=0
     username: postgres.nmdtwgmohaoarppengyo
     password: Vu892005@gmail
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 5
+      connection-timeout: 20000
   jpa:
     open-in-view: false
     hibernate:

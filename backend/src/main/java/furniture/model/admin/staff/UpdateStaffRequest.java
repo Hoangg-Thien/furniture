@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+// Nhóm trường hồ sơ và loại nhân viên gửi để cập nhật.
 public record UpdateStaffRequest(
     @NotBlank(message = "Họ và tên nhân viên không được để trống")
     @Size(max = 150, message = "Họ và tên tối đa 150 ký tự")

@@ -1,3 +1,4 @@
+// Chạy các thao tác mẫu trên trình duyệt qua những màn nghiệp vụ.
 import { chromium } from 'file:///C:/Users/LENOVO/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs'
 import fs from 'node:fs'
 const f = JSON.parse(fs.readFileSync(new URL('../artifacts/fixtures.json', import.meta.url)))
@@ -5,6 +6,7 @@ const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
 const page = await context.newPage()
 page.setDefaultTimeout(7000)
+await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, route => route.abort())
 const errors = []
 const results = []
 page.on('pageerror', e => errors.push(e.message))
@@ -16,7 +18,7 @@ const record = (name, pass, evidence = {}) => {
 async function scenario(name, fn) {
   try { await fn() } catch (e) { record(name, false, { harnessError: e.message }); await page.screenshot({ path: `qa/artifacts/browser-error-${results.length}.png` }).catch(() => {}) }
 }
-await page.goto('http://127.0.0.1:5175')
+await page.goto('http://127.0.0.1:5175', { waitUntil: 'domcontentloaded' })
 await page.locator('.product-card').first().waitFor()
 record('Storefront loads real catalog', await page.locator('.product-card').count() >= 20)
 await scenario('Search, category, price and sorting', async () => {
@@ -25,7 +27,7 @@ await scenario('Search, category, price and sorting', async () => {
   await page.getByRole('textbox', { name: 'Tìm sản phẩm' }).fill('zzzz-no-product')
   record('Search no results', await page.locator('.product-card').count() === 0)
   await page.getByRole('textbox', { name: 'Tìm sản phẩm' }).fill('')
-  await page.getByRole('button', { name: 'Ban an', exact: true }).click()
+  await page.getByRole('button', { name: 'Bàn ăn', exact: true }).click()
   record('Category filter', await page.locator('.product-card').count() === 2)
   await page.getByRole('button', { name: 'Tất cả', exact: true }).click()
   await page.getByRole('button', { name: 'Dưới 2 triệu', exact: true }).click()
@@ -53,12 +55,20 @@ await scenario('Favorites and cart', async () => {
   record('Cart increase quantity', (await page.locator('.quantity-control').innerText()).trim() === '2')
   await page.getByRole('button', { name: /^Giảm số lượng/ }).click()
   await page.getByRole('button', { name: 'Tiếp tục đặt hàng' }).click()
-  record('Guest checkout asks login', await page.getByRole('heading', { name: 'Đăng nhập tài khoản khách hàng' }).isVisible())
+  await page.locator('#ord-fullName').waitFor()
+  record('Guest checkout opens without login', await page.getByText('Mua hàng không cần đăng nhập. Điền thông tin nhận hàng để tiếp tục.').isVisible())
+  await page.getByRole('button', { name: 'Quay lại giỏ hàng', exact: true }).click()
+  await page.locator('.user-auth-button').click()
   await page.getByPlaceholder('Tên đăng nhập hoặc Email').fill(f.user.username)
   await page.getByPlaceholder('Nhập mật khẩu của bạn').fill(f.password)
   await page.locator('.auth-submit-btn').click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('furniture_customer_user'))?.role === 'CUSTOMER')
-  record('Customer login through UI', await page.evaluate(() => JSON.parse(localStorage.getItem('furniture_customer_user'))?.role === 'CUSTOMER'))
+  await page.waitForFunction(() => JSON.parse(sessionStorage.getItem('furniture_customer_user'))?.role === 'CUSTOMER')
+  if (await page.evaluate(() => JSON.parse(sessionStorage.getItem('furniture_customer_user'))?.customerTier === 'NEW')) {
+    await page.getByRole('dialog', { name: 'Miễn phí giao hàng' }).getByRole('button', { name: 'Tiếp tục mua sắm' }).click()
+  }
+  record('Customer login through UI', await page.evaluate(() => JSON.parse(sessionStorage.getItem('furniture_customer_user'))?.role === 'CUSTOMER'))
+  await page.getByRole('button', { name: /^Thêm .* vào giỏ hàng$/ }).first().click()
+  await page.getByRole('button', { name: /Mở giỏ hàng/ }).click()
   await page.getByRole('button', { name: 'Tiếp tục đặt hàng' }).click()
   await page.locator('#ord-fullName').waitFor()
   record('Checkout shipping form opens', true)
@@ -86,14 +96,14 @@ await scenario('Favorites and cart', async () => {
   await page.screenshot({ path: 'qa/artifacts/checkout-after-reload.png', fullPage: true })
   await page.getByRole('button', { name: 'Tiếp tục mua sắm', exact: true }).click()
 })
-await scenario('Order fallback and browser storage', async () => {
+await scenario('Cart and browser storage', async () => {
   await page.goto('http://127.0.0.1:5175')
   await page.locator('.product-card').first().waitFor()
   await page.getByRole('button', { name: /^Thêm .* vào giỏ hàng$/ }).first().click()
   await page.reload()
   await page.locator('.product-card').first().waitFor()
   const cartLabel = await page.getByRole('button', { name: /Mở giỏ hàng/ }).getAttribute('aria-label')
-  record('Cart resets on refresh as documented', cartLabel.includes('0 sản phẩm'), { cartLabel, note: 'README describes memory-only cart; this is a limitation, not a confirmed regression.' })
+  record('Cart survives refresh until expiry', cartLabel.includes('1 sản phẩm'), { cartLabel })
   await page.route('**/api/orders/**/cancel', route => route.abort('failed'))
   const offline = await page.evaluate(async () => {
     const { cancelOrderApi } = await import('/src/lib/orders.js')
@@ -101,14 +111,13 @@ await scenario('Order fallback and browser storage', async () => {
   })
   record('Offline cancellation must not claim server success', offline.success === false, { offline })
   await page.unroute('**/api/orders/**/cancel')
-  const history = await page.evaluate(async () => {
-    const { saveOrderToLocalHistory } = await import('/src/lib/orders.js')
+  await page.evaluate(() => {
     localStorage.setItem('funi_orders_history', JSON.stringify([{ id: 'OLD' }]))
-    localStorage.removeItem('nep_orders_history')
-    saveOrderToLocalHistory({ id: 'NEW' })
-    return { preferred: JSON.parse(localStorage.getItem('funi_orders_history')), legacy: JSON.parse(localStorage.getItem('nep_orders_history')) }
+    localStorage.setItem('nep_orders_history', JSON.stringify([{ id: 'OLD' }]))
   })
-  record('Local order history writes preferred key', history.preferred.some(o => o.id === 'NEW'), history)
+  await page.reload()
+  await page.locator('.product-card').first().waitFor()
+  record('Legacy order copies are removed', await page.evaluate(() => !localStorage.getItem('funi_orders_history') && !localStorage.getItem('nep_orders_history')))
 })
 await scenario('Admin login and every module', async () => {
   await page.goto('http://127.0.0.1:5175/admin')
@@ -117,9 +126,11 @@ await scenario('Admin login and every module', async () => {
   await page.locator('.admin-login-form button[type="submit"]').click()
   await page.locator('.admin-shell').waitFor()
   record('Admin login through UI', true)
-  const dashboardResponse = await page.request.get('http://127.0.0.1:5175/api/admin/statistics/overview')
-  const realStats = await (await page.request.get('http://127.0.0.1:18080/api/admin/statistics/overview')).json()
-  const shown = await page.locator('.admin-kpi-value').first().innerText()
+  const overview = page.waitForResponse(response => response.url().startsWith('http://127.0.0.1:18080/api/admin/statistics/overview') && response.status() === 200)
+  await page.goto('http://127.0.0.1:5175/admin/dashboard', { waitUntil: 'domcontentloaded' })
+  const dashboardResponse = await overview
+  const realStats = await dashboardResponse.json()
+  const shown = await page.locator('.dashboard-metric .stat-card-value').first().innerText()
   record('Dashboard loads real backend statistics', dashboardResponse.headers()['content-type']?.includes('json') === true,
     { requestedUrl: dashboardResponse.url(), contentType: dashboardResponse.headers()['content-type'], actualBackendRevenue: realStats.totalRevenue, shownRevenue: shown })
   await page.keyboard.press('Control+k')
@@ -141,7 +152,11 @@ await scenario('Uploaded image and empty catalog', async () => {
   await page.goto('http://127.0.0.1:5175')
   await page.locator('.product-card').first().waitFor()
   const card = page.locator('.product-card').filter({ hasText: f.product.name })
-  const img = await card.locator('img').first().evaluate(el => ({ src: el.src, complete: el.complete, naturalWidth: el.naturalWidth }))
+  const photo = card.locator('img').first()
+  await photo.scrollIntoViewIfNeeded()
+  await page.waitForFunction(src => Array.from(document.images).some(img => img.src === src && img.complete && img.naturalWidth > 0),
+    await photo.evaluate(img => img.src))
+  const img = await photo.evaluate(el => ({ src: el.src, complete: el.complete, naturalWidth: el.naturalWidth }))
   record('Uploaded product image uses backend URL and loads', img.naturalWidth > 0, { image: img })
   await page.route('**/api/products', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }))
   await page.reload()

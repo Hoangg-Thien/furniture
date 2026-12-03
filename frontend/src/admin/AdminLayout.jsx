@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { adminErrorMessage } from './adminDisplay'
 import AdminSidebar from './AdminSidebar'
 import AdminNavbar from './AdminNavbar'
 import AdminDashboard from './AdminDashboard'
@@ -24,12 +25,14 @@ import { canAccessModule, defaultAdminModule } from '../lib/adminPermissions'
 
 import { ShieldAlert } from 'lucide-react'
 
+// Kiểm tra lại phiên trước khi mở không gian quản trị.
 export default function AdminLayout({ currentUser: storedUser, onLogout, onBackToStore }) {
   const [verifiedUser, setVerifiedUser] = useState(null)
   const [sessionError, setSessionError] = useState('')
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
+    // Lấy định danh và quyền mới nhất từ API phiên quản trị.
     async function refresh() {
       try {
         const response = await fetch(`${getApiBaseUrl()}/api/auth/admin/session`, { headers: getApiHeaders(), signal: controller.signal })
@@ -42,7 +45,7 @@ export default function AdminLayout({ currentUser: storedUser, onLogout, onBackT
         setVerifiedUser(previous => previous?.role === user.role && previous?.staffType === user.staffType && previous?.staffId === user.staffId ? previous : user)
         setSessionError('')
       } catch (error) {
-        if (!controller.signal.aborted) setSessionError(error.message || 'Không thể kết nối máy chủ')
+        if (!controller.signal.aborted) setSessionError(adminErrorMessage(error, 'Không thể kết nối máy chủ'))
       }
     }
     refresh()
@@ -62,17 +65,18 @@ export default function AdminLayout({ currentUser: storedUser, onLogout, onBackT
   return <AdminWorkspace key={`${verifiedUser.role}:${verifiedUser.staffType}`} currentUser={verifiedUser} onLogout={onLogout} onBackToStore={onBackToStore} />
 }
 
+// Hiện thông báo khi tài khoản hiện tại thiếu quyền mở trang.
 function AccessDeniedView({ onGoBack }) {
   return (
     <div className="admin-card" style={{ textAlign: 'center', padding: '60px 24px', maxWidth: '540px', margin: '40px auto' }}>
-      <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: '#FEF2F2', color: '#EF4444', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+      <div style={{ width: '64px', height: '64px', borderRadius: 'var(--admin-radius)', background: '#FEF2F2', color: '#EF4444', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
         <ShieldAlert size={32} />
       </div>
       <h3 style={{ fontSize: '1.25rem', color: '#1E293B', marginBottom: '8px', fontWeight: 700 }}>
         Quyền Truy Cập Bị Giới Hạn
       </h3>
       <p style={{ color: '#64748B', fontSize: '0.9rem', lineHeight: '1.5', marginBottom: '24px' }}>
-        Chức năng này dành riêng cho <strong>Quản trị viên (ADMIN)</strong>. Bạn đang đăng nhập với tư cách <strong>Nhân viên (STAFF)</strong>.
+        Chức năng này dành riêng cho <strong>Quản trị viên</strong>. Bạn đang đăng nhập với tư cách <strong>Nhân viên</strong>.
       </p>
       <button
         className="admin-btn admin-btn-primary"
@@ -85,11 +89,13 @@ function AccessDeniedView({ onGoBack }) {
   )
 }
 
+// Chọn module theo quyền và thống nhất điều hướng từ menu, thông báo và tìm kiếm.
 function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
   const role = currentUser.role
   const isStaff = role === 'STAFF'
   const defaultModule = defaultAdminModule(currentUser)
 
+  // Đọc module từ URL hoặc chọn mục mở đầu theo phiên.
   const getInitialModule = () => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase().replace(/\/+$/, '')
@@ -102,13 +108,6 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
           return sub
         }
       }
-      const saved = localStorage.getItem('funi_admin_active_module')
-      if (saved) {
-        if (!canAccessModule(currentUser, saved)) {
-          return defaultModule
-        }
-        return saved
-      }
     }
     return defaultModule
   }
@@ -118,21 +117,20 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false)
 
+  // Đổi module, cập nhật URL và chuyển mã cần mở khi điều hướng từ thông báo.
   const handleSelectModule = (mod, recordId) => {
     if (!canAccessModule(currentUser, mod)) mod = defaultModule
     setNotificationTarget(recordId ? { module: mod, id: recordId } : null)
     setActiveModule(mod)
-    try {
-      localStorage.setItem('funi_admin_active_module', mod)
-      const targetPath = `/admin/${mod}`
-      if (window.location.pathname !== targetPath) {
-        window.history.pushState({ adminModule: mod }, '', targetPath)
-      }
-    } catch (e) {}
+    const targetPath = `/admin/${mod}`
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath)
+    }
   }
 
   // Đồng bộ activeModule khi người dùng bấm Back/Forward của trình duyệt
   useEffect(() => {
+    // Khôi phục module khi lịch sử trình duyệt thay đổi.
     const handlePopState = () => {
       setNotificationTarget(null)
       const path = window.location.pathname.toLowerCase().replace(/\/+$/, '')
@@ -158,6 +156,7 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
 
   // Lắng nghe phím tắt Ctrl+K hoặc ⌘+K để mở tìm kiếm toàn hệ thống
   useEffect(() => {
+    // Mở tìm kiếm quản trị bằng tổ hợp phím của giao diện.
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
@@ -242,11 +241,7 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
           ) : activeModule === 'suppliers' ? (
             <AdminSupplierManagement currentUser={currentUser} />
           ) : activeModule === 'promotions' ? (
-            isStaff ? (
-              <AccessDeniedView onGoBack={() => handleSelectModule('orders')} />
-            ) : (
-              <AdminPromotionManagement currentUser={currentUser} />
-            )
+            <AdminPromotionManagement currentUser={currentUser} />
           ) : activeModule === 'orders' ? (
             <AdminOrderManagement currentUser={currentUser} notificationTarget={notificationTarget?.module === 'orders' ? notificationTarget : null} />
           ) : activeModule === 'invoices' ? (
@@ -265,7 +260,7 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
         {/* Admin Footer */}
         <footer className="admin-system-footer">
           <div className="admin-footer-left">
-            <span>FuniStore Workspace</span>
+            <span>Không gian quản trị FuniStore</span>
           </div>
           <div className="admin-footer-right">
             <span>&copy; 2026 FuniStore</span>

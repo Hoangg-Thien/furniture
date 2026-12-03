@@ -18,6 +18,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
+import furniture.model.CustomerTier;
 import furniture.model.admin.PageResponse;
 import furniture.model.admin.invoice.EligibleOrderDto;
 import furniture.model.admin.invoice.InvoiceDetailDto;
@@ -27,6 +28,7 @@ import furniture.model.admin.invoice.InvoiceSummaryDto;
 import furniture.model.admin.promotion.VoucherDto;
 import jakarta.annotation.PostConstruct;
 
+// SQL hóa đơn, đơn đủ điều kiện xuất và dữ liệu chứng từ.
 @Repository
 public class AdminInvoiceRepository {
 
@@ -37,6 +39,7 @@ public class AdminInvoiceRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Bảo đảm bảng và cấu trúc hỗ trợ hóa đơn sẵn sàng khi khởi động.
     @PostConstruct
     public void ensureInvoicesTableAndSeed() {
         try {
@@ -82,6 +85,7 @@ public class AdminInvoiceRepository {
         }
     }
 
+    // Kiểm tra đơn đã có hóa đơn trước khi lập mới.
     public boolean existsByOrderId(Long orderId) {
         if (orderId == null) return false;
         Integer count = jdbcTemplate.queryForObject(
@@ -92,6 +96,7 @@ public class AdminInvoiceRepository {
         return count != null && count > 0;
     }
 
+    // Tra ID hóa đơn theo ID đơn để đối soát.
     public Optional<Long> findInvoiceIdByOrderId(Long orderId) {
         if (orderId == null) return Optional.empty();
         List<Long> list = jdbcTemplate.query(
@@ -102,7 +107,7 @@ public class AdminInvoiceRepository {
         return list.isEmpty() ? Optional.empty() : Optional.of(list.get(0));
     }
 
-    @SuppressWarnings("null")
+    // Lọc và phân trang bảng hóa đơn cho giao diện quản trị.
     public PageResponse<InvoiceSummaryDto> findInvoices(
             String search,
             String paymentMethod,
@@ -117,7 +122,7 @@ public class AdminInvoiceRepository {
 
         if (search != null && !search.trim().isEmpty()) {
             String p = "%" + search.trim() + "%";
-            whereClause.append(" AND (LOWER(i.invoice_code) LIKE LOWER(?) OR LOWER(c.full_name) LIKE LOWER(?) OR c.phone LIKE ?)");
+            whereClause.append(" AND (LOWER(i.invoice_code) LIKE LOWER(?) OR LOWER(COALESCE(o.recipient_name, c.full_name)) LIKE LOWER(?) OR COALESCE(o.recipient_phone, c.phone) LIKE ?)");
             params.add(p);
             params.add(p);
             params.add(p);
@@ -146,6 +151,7 @@ public class AdminInvoiceRepository {
         String countSql = """
                 SELECT COUNT(*)
                 FROM public.invoices i
+                LEFT JOIN public.orders o ON o.id = i.order_id
                 LEFT JOIN public.customers c ON c.id = i.customer_id
                 """ + whereClause;
 
@@ -157,14 +163,15 @@ public class AdminInvoiceRepository {
 
         StringBuilder querySql = new StringBuilder("""
                 SELECT i.id, i.invoice_code, i.order_id, i.customer_id,
-                       COALESCE(c.full_name, 'Khách hàng #' || i.customer_id) AS customer_name,
-                       COALESCE(c.phone, '') AS phone,
+                       COALESCE(o.recipient_name, c.full_name, 'Khách hàng #' || i.customer_id) AS customer_name,
+                       COALESCE(o.recipient_phone, c.phone, '') AS phone,
                        i.payment_date, i.payment_method, i.payment_status,
                        i.subtotal_amount, i.discount_amount, i.voucher_discount,
                        i.tax_amount, i.final_amount, i.voucher_code,
                        i.staff_id,
                        COALESCE(st.full_name, u.username, CASE WHEN i.staff_id IS NOT NULL THEN 'Nhân viên #' || i.staff_id ELSE NULL END) AS staff_name
                 FROM public.invoices i
+                LEFT JOIN public.orders o ON o.id = i.order_id
                 LEFT JOIN public.customers c ON c.id = i.customer_id
                 LEFT JOIN public.staff st ON st.id = i.staff_id
                 LEFT JOIN public.users u ON u.id = st.user_id
@@ -204,12 +211,13 @@ public class AdminInvoiceRepository {
         return new PageResponse<>(content, page, limit, total, totalPages);
     }
 
+    // Đọc hóa đơn cùng dữ liệu liên quan để hiển thị hoặc in.
     public InvoiceDetailDto findDetailById(Long id) {
         String sql = """
                 SELECT i.id, i.invoice_code, i.order_id, i.customer_id,
-                       COALESCE(c.full_name, 'Khách hàng #' || i.customer_id) AS customer_name,
-                       COALESCE(c.phone, '') AS phone,
-                       COALESCE(c.address, '') AS address,
+                       COALESCE(o.recipient_name, c.full_name, 'Khách hàng #' || i.customer_id) AS customer_name,
+                       COALESCE(o.recipient_phone, c.phone, '') AS phone,
+                       COALESCE(o.shipping_address, c.address, '') AS address,
                        COALESCE(c.email, '') AS email,
                        i.staff_id,
                        COALESCE(st.full_name, u.username, CASE WHEN i.staff_id IS NOT NULL THEN 'Nhân viên #' || i.staff_id ELSE NULL END) AS staff_name,
@@ -217,6 +225,7 @@ public class AdminInvoiceRepository {
                        i.subtotal_amount, i.discount_amount, i.voucher_code,
                        i.voucher_discount, i.tax_amount, i.final_amount, i.notes
                 FROM public.invoices i
+                LEFT JOIN public.orders o ON o.id = i.order_id
                 LEFT JOIN public.customers c ON c.id = i.customer_id
                 LEFT JOIN public.staff st ON st.id = i.staff_id
                 LEFT JOIN public.users u ON u.id = st.user_id
@@ -286,6 +295,7 @@ public class AdminInvoiceRepository {
         );
     }
 
+    // Lấy giá và số lượng từng sản phẩm của đơn gắn với hóa đơn.
     public List<InvoiceItemDto> findItemsByOrderId(Long orderId) {
         String sql = """
                 SELECT oi.product_id, p.name AS product_name, p.image_url,
@@ -308,6 +318,7 @@ public class AdminInvoiceRepository {
         ), orderId);
     }
 
+    // Ghi số tiền, trạng thái thanh toán và định danh của chứng từ.
     public Long insertInvoice(
             String invoiceCode,
             Long orderId,
@@ -356,6 +367,7 @@ public class AdminInvoiceRepository {
         return extractId(keyHolder);
     }
 
+    // Tổng hợp số liệu hiển thị nhanh trên trang hóa đơn.
     public InvoiceStatusCountDto countStats() {
         String sql = """
                 SELECT
@@ -382,11 +394,12 @@ public class AdminInvoiceRepository {
         ));
     }
 
+    // Trả các đơn đã hoàn tất và chưa có hóa đơn.
     public List<EligibleOrderDto> findEligibleOrders() {
         String sql = """
                 SELECT o.id,
-                       COALESCE(c.full_name, 'Khách hàng #' || o.customer_id) AS customer_name,
-                       COALESCE(c.phone, '') AS phone,
+                       COALESCE(o.recipient_name, c.full_name, 'Khách hàng #' || o.customer_id) AS customer_name,
+                       COALESCE(o.recipient_phone, c.phone, '') AS phone,
                        o.order_date, o.status, o.total_amount,
                        COALESCE(SUM(oi.quantity), 0) AS total_items_count
                 FROM public.orders o
@@ -394,7 +407,7 @@ public class AdminInvoiceRepository {
                 LEFT JOIN public.order_items oi ON oi.order_id = o.id
                 WHERE o.id NOT IN (SELECT order_id FROM public.invoices)
                   AND o.status = 'COMPLETED'
-                GROUP BY o.id, c.full_name, c.phone, o.order_date, o.status, o.total_amount
+                GROUP BY o.id, o.recipient_name, o.recipient_phone, c.full_name, c.phone, o.order_date, o.status, o.total_amount
                 ORDER BY o.order_date DESC, o.id DESC
                 LIMIT 50
                 """;
@@ -414,14 +427,21 @@ public class AdminInvoiceRepository {
         });
     }
 
+    // Đối chiếu hạng khách với hạng yêu cầu của voucher.
+    public boolean matchesVoucherTier(Long customerId, String tier) {
+        return jdbcTemplate.queryForObject("SELECT COALESCE(SUM(total_amount), 0) AS spent FROM public.orders WHERE customer_id = ? AND status = 'COMPLETED'",
+                (rs, row) -> tier.equals(CustomerTier.forSpend(rs.getBigDecimal("spent")).name()), customerId);
+    }
+
+    // Đọc cấu hình voucher cho các kiểm tra liên quan đến chứng từ.
     public Optional<VoucherDto> findVoucherByCode(String code) {
         if (code == null || code.trim().isEmpty()) return Optional.empty();
         String sql = """
                 SELECT v.id, v.promotion_program_id, pp.name AS program_name, v.code,
-                       v.discount_percent, v.minimum_amount, v.maximum_discount,
+                       v.discount_percent, v.minimum_amount, v.maximum_discount, v.voucher_type, v.product_id, v.customer_tier,
                        v.quantity, v.used_quantity, (v.quantity - v.used_quantity) AS remaining_quantity,
                        v.start_date, v.end_date, v.status,
-                       (v.end_date < CURRENT_TIMESTAMP) AS is_expired
+                       (v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) AS is_expired
                 FROM public.vouchers v
                 JOIN public.promotion_programs pp ON pp.id = v.promotion_program_id
                 WHERE UPPER(v.code) = UPPER(?)
@@ -444,13 +464,14 @@ public class AdminInvoiceRepository {
                     startTs != null ? startTs.toLocalDateTime() : null,
                     endTs != null ? endTs.toLocalDateTime() : null,
                     rs.getString("status"),
-                    rs.getBoolean("is_expired")
+                    rs.getBoolean("is_expired"), rs.getString("voucher_type"), rs.getObject("product_id", Long.class), false, 0, rs.getString("customer_tier")
             );
         }, code.trim());
 
         return list.isEmpty() ? Optional.empty() : Optional.of(list.get(0));
     }
 
+    // Ghi tăng bộ đếm sử dụng voucher theo ID.
     public void incrementVoucherUsedQuantity(Long voucherId) {
         if (voucherId != null) {
             jdbcTemplate.update(
@@ -460,6 +481,7 @@ public class AdminInvoiceRepository {
         }
     }
 
+    // Lấy ID được DB sinh sau câu INSERT qua KeyHolder.
     private Long extractId(KeyHolder keyHolder) {
         Map<String, Object> keys = keyHolder.getKeys();
         if (keys != null) {

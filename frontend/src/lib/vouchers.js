@@ -1,4 +1,17 @@
-import { getApiBaseUrl } from './apiConfig'
+import { getApiBaseUrl } from './apiConfig.js'
+
+// Đọc mã khách nếu voucher theo quy ước gắn cho một khách cụ thể.
+export function parseVoucherCustomerId(code) {
+  const value = code.trim()
+  if (!value) return null
+  const id = Number(value.replace(/^c/i, ''))
+  if (!/^c?\d+$/i.test(value) || !Number.isSafeInteger(id) || id <= 0) {
+    throw new Error('Mã khách hàng không hợp lệ. Nhập mã như C021 hoặc 21.')
+  }
+  return id
+}
+
+export const VOUCHER_TYPE_LABELS = { ORDER: 'Theo hóa đơn', PRODUCT: 'Theo sản phẩm', VIP: 'Theo hạng thành viên' }
 
 /**
  * Lấy danh sách voucher đang hoạt động cho khách hàng
@@ -104,7 +117,7 @@ export async function validateVoucherApi(codeOrObj, maybeSubtotal) {
     const res = await fetch(`${apiBaseUrl}/api/vouchers/validate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: (code || '').trim().toUpperCase(), subtotal: Number(subtotal || 0) }),
+      body: JSON.stringify({ code: (code || '').trim().toUpperCase(), subtotal: Number(subtotal || 0), items: typeof codeOrObj === 'object' ? codeOrObj?.items : undefined }),
     })
     const data = await res.json()
     if (!res.ok) {
@@ -129,4 +142,25 @@ export async function validateVoucherApi(codeOrObj, maybeSubtotal) {
   } catch (err) {
     return { valid: false, discount: 0, error: 'Không thể kết nối đến máy chủ để xác thực voucher.' }
   }
+}
+
+export const MEMBERSHIP_MILESTONES = {
+  SILVER: { label: 'Bạc', millions: 10 },
+  GOLD: { label: 'Vàng', millions: 50 },
+  PLATINUM: { label: 'Bạch kim', millions: 100 },
+  VIP_DIAMOND: { label: 'Kim cương', millions: 300 },
+}
+
+export const VIP_TIER_LABELS = Object.fromEntries(Object.entries(MEMBERSHIP_MILESTONES)
+  .map(([tier, { label, millions }]) => [tier, `${label} (từ ${millions} triệu)`]))
+
+// Đổi mã hạng thành mã voucher thành viên tương ứng.
+export function memberVoucherCode(tier) {
+  const label = MEMBERSHIP_MILESTONES[tier]?.label
+  return label ? `UUDAI${label.normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toUpperCase()}` : ''
+}
+
+// Nhận diện mã thuộc nhóm mặc định của hệ thống.
+export function isDefaultVoucherCode(code) {
+  return Object.keys(MEMBERSHIP_MILESTONES).some(tier => memberVoucherCode(tier) === code?.trim().toUpperCase())
 }

@@ -34,10 +34,11 @@ export const ADMIN_MODULES = [
   { id: 'categories', name: 'Danh mục nội thất', icon: FolderTree, group: 'Sản phẩm', doc: '04', roles: ['ADMIN'] },
 
   // Nhóm 5: Chiến Dịch & Tài Chính (Chỉ ADMIN)
-  { id: 'promotions', name: 'Khuyến mãi & voucher', icon: Percent, group: 'Tăng trưởng', doc: '07', roles: ['ADMIN'] },
+  { id: 'promotions', name: 'Khuyến mãi & voucher', icon: Percent, group: 'Tăng trưởng', doc: '07', roles: ['ADMIN', 'STAFF'] },
   { id: 'reports', name: 'Thống kê & báo cáo', icon: BarChart3, group: 'Tăng trưởng', doc: '10', roles: ['ADMIN'] }
 ]
 
+// Hiển thị các nhóm chức năng quản trị theo quyền của tài khoản.
 export default function AdminSidebar({
   currentUser,
   activeModule,
@@ -56,6 +57,7 @@ export default function AdminSidebar({
   // Lấy danh sách các nhóm thực sự có module hiển thị
   const groups = Array.from(new Set(visibleModules.map((m) => m.group)))
 
+  // Chọn module rồi đóng thanh điều hướng khi dùng ở màn hình nhỏ.
   const handleItemClick = (id) => {
     onSelectModule(id)
     if (onCloseMobile) onCloseMobile()
@@ -88,7 +90,7 @@ export default function AdminSidebar({
             type="button"
             className="admin-sidebar-close-btn"
             onClick={onCloseMobile}
-            aria-label="Đóng Menu"
+            aria-label="Đóng danh mục điều hướng"
           >
             <X size={20} />
           </button>

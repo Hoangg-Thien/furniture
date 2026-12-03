@@ -2,6 +2,7 @@ package furniture.model.admin;
 
 import java.util.List;
 
+// Trang kết quả dùng chung cho các bảng có phân trang.
 public record PageResponse<T>(
     List<T> content,
     int page,

@@ -14,10 +14,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import furniture.model.admin.PageResponse;
+import furniture.model.CustomerTier;
 import furniture.model.admin.customer.CustomerCartItemDto;
 import furniture.model.admin.customer.CustomerOrderDto;
 import furniture.model.admin.customer.CustomerTableItemDto;
 
+// SQL hồ sơ khách, giỏ theo dữ liệu DB và thống kê đơn mua.
 @Repository
 public class AdminCustomerRepository {
 
@@ -27,19 +29,7 @@ public class AdminCustomerRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public static String computeTier(BigDecimal totalSpent, long completedOrders) {
-        if (totalSpent == null) totalSpent = BigDecimal.ZERO;
-        if (totalSpent.compareTo(new BigDecimal("50000000")) >= 0) {
-            return "VIP_DIAMOND";
-        } else if (totalSpent.compareTo(new BigDecimal("15000000")) >= 0) {
-            return "GOLD";
-        } else if (completedOrders >= 1) {
-            return "SILVER";
-        } else {
-            return "NEW";
-        }
-    }
-
+    // Lọc và phân trang khách sau khi tổng hợp chỉ số đơn hàng theo khách.
     public PageResponse<CustomerTableItemDto> searchCustomers(
             String keyword, String tier, BigDecimal minSpent, BigDecimal maxSpent, int page, int size) {
 
@@ -76,17 +66,18 @@ public class AdminCustomerRepository {
             params.add(kw);
         }
 
-        if (tier != null && !tier.trim().isEmpty() && !"ALL".equalsIgnoreCase(tier.trim())) {
-            String t = tier.trim().toUpperCase();
-            if ("VIP_DIAMOND".equals(t) || "VIP".equals(t)) {
-                whereClause.append(" AND total_spent >= 50000000 ");
-            } else if ("GOLD".equals(t)) {
-                whereClause.append(" AND total_spent >= 15000000 AND total_spent < 50000000 ");
-            } else if ("SILVER".equals(t)) {
-                whereClause.append(" AND completed_orders >= 1 AND total_spent < 15000000 ");
-            } else if ("NEW".equals(t)) {
-                whereClause.append(" AND completed_orders = 0 ");
+        String filter = tier == null ? "" : tier.trim();
+        for (CustomerTier candidate : CustomerTier.values()) {
+            if (!candidate.name().equalsIgnoreCase(filter) && !(candidate == CustomerTier.VIP_DIAMOND && "VIP".equalsIgnoreCase(filter))) continue;
+            if (candidate != CustomerTier.NEW) {
+                whereClause.append(" AND total_spent >= ? ");
+                params.add(candidate.minimumSpend());
             }
+            if (candidate.next() != null) {
+                whereClause.append(" AND total_spent < ? ");
+                params.add(candidate.next().minimumSpend());
+            }
+            break;
         }
 
         if (minSpent != null && minSpent.compareTo(BigDecimal.ZERO) > 0) {
@@ -129,7 +120,7 @@ public class AdminCustomerRepository {
             Timestamp ts = rs.getTimestamp("created_at");
             LocalDateTime createdAt = ts != null ? ts.toLocalDateTime() : null;
 
-            String computedTier = computeTier(totalSpent, completedOrders);
+            String computedTier = CustomerTier.forSpend(totalSpent).name();
             return new CustomerTableItemDto(
                     id, userId, username, fullName, phone, email, address,
                     totalOrders, completedOrders, totalSpent, computedTier, isUserActive, createdAt);
@@ -141,6 +132,7 @@ public class AdminCustomerRepository {
         return new PageResponse<>(content, page, size, totalElements, totalPages, isFirst, isLast);
     }
 
+    // Lấy hồ sơ một khách cùng thống kê mua hàng.
     public Optional<Map<String, Object>> findCustomerByIdWithStats(Long customerId) {
         String sql = """
                 SELECT c.id, c.user_id, u.username, c.full_name, c.phone, c.email, c.address,
@@ -162,6 +154,7 @@ public class AdminCustomerRepository {
         return Optional.of(rows.get(0));
     }
 
+    // Lấy đơn gắn với khách để mở chi tiết hồ sơ.
     public List<CustomerOrderDto> findOrdersByCustomerId(Long customerId) {
         String ordersSql = """
                 SELECT o.id, to_char(o.order_date, 'YYYY-MM-DD HH24:MI:SS') AS order_date,
@@ -209,6 +202,7 @@ public class AdminCustomerRepository {
         return result;
     }
 
+    // Đọc các dòng từ carts và cart_items thuộc hồ sơ khách.
     public List<CustomerCartItemDto> findCartItemsByCustomerId(Long customerId) {
         String sql = """
                 SELECT ci.product_id, p.name AS product_name, p.unit AS product_unit,
@@ -233,6 +227,7 @@ public class AdminCustomerRepository {
         }, customerId);
     }
 
+    // Phát hiện email trùng với hồ sơ khách khác.
     public int countByEmailExcludingCustomerId(String email, Long customerId) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.customers WHERE LOWER(email) = LOWER(?) AND id != ?",
@@ -242,6 +237,7 @@ public class AdminCustomerRepository {
         return count != null ? count : 0;
     }
 
+    // Lưu các trường hồ sơ quản trị được phép sửa.
     public int updateCustomer(Long customerId, String fullName, String phone, String email, String address) {
         return jdbcTemplate.update(
                 "UPDATE public.customers SET full_name = ?, phone = ?, email = ?, address = ? WHERE id = ?",

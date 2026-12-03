@@ -1,3 +1,4 @@
+// Bổ sung các case API dùng chung môi trường và fixture QA.
 import { adminApiHeaders } from './admin-auth.mjs'
 import fs from 'node:fs'
 const f = JSON.parse(fs.readFileSync(new URL('../artifacts/fixtures.json', import.meta.url)))
@@ -42,15 +43,19 @@ await check('Supplier empty delete', 'DELETE', `/api/admin/suppliers/${emptySup.
 await check('Promotion edit', 'PUT', `/api/admin/promotions/${prog.id}`, { name: prog.name, startDate: '2026-01-01T00:00:00', endDate: '2027-12-31T23:59:59', status: 'ACTIVE', description: 'QA edited' })
 const pd = await check('Promotion product discount create', 'POST', `/api/admin/promotions/${prog.id}/product-discounts`, { productId: p.id, discountPercent: 20 }, [201])
 const od = await check('Promotion order discount create', 'POST', `/api/admin/promotions/${prog.id}/order-discounts`, { minimumAmount: 0, discountPercent: 10 }, [201])
-const orderBody = { userId: user.userId, customerId: user.customerId, fullName: 'QA Receiver First', phone: '0901234567', address: 'QA first shipping address', items: [{ productId: p.id, quantity: 1, unitPrice: 100000 }] }
+const orderBody = { userId: user.userId, customerId: user.customerId, fullName: 'QA Receiver First', phone: '0901234567', address: 'QA first shipping address', district: 'QA District', city: 'QA City', preferProductDiscounts: true, items: [{ productId: p.id, quantity: 1, unitPrice: 100000 }] }
+const [contactBefore] = await sql('SELECT full_name, phone, address FROM customers WHERE id=$1', [user.customerId])
 const a = await check('Order for shipping and promotion verification', 'POST', '/api/orders', orderBody)
 const aFirst = (await req('GET', `/api/orders/${a.orderId}`)).data
 record('Order stores recipient full name', aFirst.order.full_name === orderBody.fullName, { expected: orderBody.fullName, actual: aFirst.order.full_name })
 await check('Order second shipping address', 'POST', '/api/orders', { ...orderBody, address: 'QA second shipping address', phone: '0912345678' })
 const aAgain = (await req('GET', `/api/orders/${a.orderId}`)).data
 record('Earlier order shipping address remains unchanged', aAgain.order.address === aFirst.order.address, { before: aFirst.order.address, after: aAgain.order.address })
+record('Earlier order recipient phone remains unchanged', aAgain.order.phone === orderBody.phone, { before: orderBody.phone, after: aAgain.order.phone })
+const [contactAfter] = await sql('SELECT full_name, phone, address FROM customers WHERE id=$1', [user.customerId])
+record('Ordering for another recipient does not overwrite account contact', JSON.stringify(contactBefore) === JSON.stringify(contactAfter))
 const calc = (await req('POST', '/api/admin/invoices/preview-calculation', { orderId: a.orderId, includeVat: false })).data
-record('Invoice applies configured product and order promotions', Number(calc.orderDiscount) > 0 || Number(calc.finalAmount) < 135000, { calc, expectedProductDiscount: '20%', expectedOrderDiscount: '10%', reference: 'doc_kehoach/09_QUAN_LY_HOA_DON.md B2-B4' })
+record('Checkout chooses the best single promotion and invoice keeps it', Number(a.discountAmount) === 20000 && Number(a.totalAmount) === 115000 && Number(calc.finalAmount) === 115000, { calc, productDiscount: '20%', orderDiscount: '10%' })
 await check('Promotion product discount delete', 'DELETE', `/api/admin/promotions/${prog.id}/product-discounts/${pd.id}`)
 await check('Promotion order discount delete', 'DELETE', `/api/admin/promotions/${prog.id}/order-discounts/${od.id}`)
 await check('Voucher status inactive', 'PUT', `/api/admin/promotions/vouchers/${v.id}/status?status=INACTIVE`)
@@ -66,14 +71,14 @@ const exhausted = await req('POST', '/api/orders', { ...orderBody, voucherId: v.
 record('Order rejects exhausted voucher even bypassing validation', [400, 409, 422].includes(exhausted.status), { ...exhausted })
 await sql('UPDATE vouchers SET used_quantity=0 WHERE id=$1', [v.id])
 const guest = await req('POST', '/api/orders', { ...orderBody, customerId: null, userId: null, address: 'QA guest' })
-const guestCustomer = guest.data.orderId ? (await sql('SELECT customer_id FROM orders WHERE id=$1', [guest.data.orderId]))[0].customer_id : null
-record('Order without identity must not use first customer', [400, 401, 403].includes(guest.status), { ...guest, actualCustomerId: guestCustomer })
+const guestCustomer = guest.data.orderId ? (await sql('SELECT o.customer_id, c.user_id FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id=$1', [guest.data.orderId]))[0] : null
+record('Guest order has a separate contact without an account', guest.status === 200 && guestCustomer?.user_id === null && guest.data.guestToken?.length === 43, { ...guest, guestCustomer })
 const dup = await req('POST', '/api/orders', { ...orderBody, items: [{ productId: p.id, quantity: 1, unitPrice: 100000 }, { productId: p.id, quantity: 2, unitPrice: 100000 }] })
 const dupRow = (await sql('SELECT SUM(quantity) AS qty, SUM(amount) AS amount FROM order_items WHERE order_id=$1', [dup.data.orderId]))[0]
 record('Duplicate product rows preserve total quantity', Number(dupRow.qty) === 3 || [400, 422].includes(dup.status), { ...dup, storedItems: dupRow, expectedQty: 3 })
 const before = Number((await sql('SELECT quantity FROM products WHERE id=$1', [p.id]))[0].quantity)
-await check('Receipt completed can be reverted (probe)', 'PATCH', `/api/admin/suppliers/${s.id}/receipts/${receipt.receiptId}/status`, { status: 'PENDING' })
-await check('Receipt reverted then completed (probe)', 'PATCH', `/api/admin/suppliers/${s.id}/receipts/${receipt.receiptId}/status`, { status: 'COMPLETED' })
+await check('Completed receipt cannot be reverted', 'PATCH', `/api/admin/suppliers/${s.id}/receipts/${receipt.receiptId}/status`, { status: 'PENDING' }, [400, 409])
+await check('Receipt already completed cannot be approved again', 'POST', `/api/admin/suppliers/${s.id}/receipts/${receipt.receiptId}/review`, { approve: true }, [400])
 const after = Number((await sql('SELECT quantity FROM products WHERE id=$1', [p.id]))[0].quantity)
 record('Receipt status round trip cannot inflate stock', before === after, { before, after, repeatedAddition: after - before })
 const invalidReceipt = await req('POST', `/api/admin/suppliers/${s.id}/receipts`, { staffId: 1, status: 'COMPLETED', items: [{ productId: p.id, quantity: 0, unitPrice: 50000 }] })

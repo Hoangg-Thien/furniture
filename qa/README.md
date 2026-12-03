@@ -4,6 +4,16 @@ Bộ kiểm thử này không sửa mã nghiệp vụ. Các request ghi chạy t
 
 ## Chạy lại trên máy hiện tại
 
+Chạy `node qa/harness/checkout-voucher-check.mjs` để kiểm tra checkout ở desktop/tablet/mobile/320px, gợi ý số tiền giảm thực tế, áp dụng/gỡ voucher và tìm chiến dịch admin bằng mã voucher. Script tự mở Vite, dùng API giả lập và không ghi Supabase; ảnh kiểm tra nằm trong `qa/runtime/checkout-voucher/`.
+
+Ảnh sản phẩm: chạy `node qa/harness/product-file-check.mjs` để kiểm tra chọn file ngay trong form thêm/sửa, ưu tiên file hơn URL, chặn định dạng sai, thử lại tải ảnh không tạo trùng sản phẩm và hiển thị ảnh từ backend. Sau khi bật `start.mjs`, chạy `node qa/harness/product-file-api-check.mjs` để kiểm tra API thật, giữ URL cũ trong album, phục vụ file, chặn giả ảnh và giới hạn 5 MB. File JPG/PNG/WEBP/GIF tối đa 5 MB được lưu trong `uploads/products` trên máy chủ; cần giữ thư mục này khi triển khai và sao lưu. Test backend nằm trong `FileStorageServiceTest` và `AdminProductServiceTest`.
+
+Báo cáo admin: chạy `node qa/harness/reports-check.mjs` để kiểm tra kết nối backend/header phiên, bộ lọc GMT+7, KPI/biểu đồ/tab, tải Excel, khoảng ngày sai, lỗi/thử lại và dữ liệu rỗng. Script dùng API giả lập, không ghi database. Kiểm thử SQL và ranh giới ngày nằm trong `AdminStatisticsRepositoryTest.java`.
+
+Giới hạn tồn kho: `node qa/harness/cart-stock-check.mjs` tự bật Vite và giả lập API để kiểm tra tồn 2 chỉ thêm tối đa 2, nút tăng/giảm, hàng hết/chưa xác nhận, giỏ đã lưu vượt giới hạn, cập nhật khi quay lại tab, mua lại và mất kết nối. Không ghi database. API tồn kho được kiểm tra bằng `ProductStockTest`; chống bán vượt kho/rollback bằng `OrderStockTest`.
+
+Dashboard: chạy `node qa/harness/dashboard-check.mjs`. Script tự bật Vite và dùng API giả lập để kiểm tra dữ liệu/KPI, header phiên admin, khoảng 30 ngày theo GMT+7, đơn khách vãng lai, trạng thái đơn, tồn kho, điều hướng, loading, lỗi/thử lại, dữ liệu rỗng và bố cục 320–1440px. Không ghi database; ảnh kiểm tra ở `qa/runtime/dashboard/`.
+
 Nhật ký sản phẩm: sau khi bật `node qa/harness/start.mjs`, chạy `node qa/harness/product-audit-check.mjs`. Script kiểm tra API/giao diện Admin với backend thật và PGlite: diff/no-op, người sửa, album/upload, rollback khi log lỗi, quyền đọc, RLS, cursor, thử lại, keyboard và mobile. Kết quả/ảnh tại `qa/artifacts/product-audit/`. Test transaction H2 nằm trong `ProductAuditTest.java`; kiểm tra database trống cũng xác nhận bảng audit có RLS và không tạo lịch sử giả.
 
 Phân quyền nhân viên: sau khi chạy `node qa/harness/start.mjs`, chạy lần lượt `node qa/harness/permissions-api-check.mjs` và `node qa/harness/permissions-ui-check.mjs`. Hai script dùng Spring Boot thật với PGlite trong bộ nhớ, tạo tài khoản Sales/Kho/Content và kiểm tra cả API lẫn giao diện; không kết nối database thật. Kết quả nằm trong `qa/artifacts/permissions-api-results.json` và `qa/artifacts/permissions/`.
@@ -47,7 +57,7 @@ Playwright được dùng từ runtime có sẵn tại `C:/Users/LENOVO/.cache/c
 
 Chạy riêng `node qa/harness/order-refresh-check.mjs` để kiểm tra cập nhật ngầm, API chậm/lỗi, tab ẩn, dọn timer và trang `/orders` (URL trực tiếp, reload, Back/Forward, mobile, trạng thái từ admin, hủy đơn, mua lại, khách chưa đăng nhập). Script tự mở Vite, giả lập API và timer trên Chrome, không cần backend hay fixtures.
 
-Chạy `node qa/harness/notifications-check.mjs` để kiểm tra chuông client/admin, cập nhật trạng thái, lưu đã đọc, tách tài khoản, điều hướng, khách chưa đăng nhập, lỗi API và giao diện mobile. Script dùng API giả lập, không ghi database. Thông báo client hiển thị trạng thái mới nhất của từng đơn; dấu đã đọc lưu riêng từng tài khoản trong localStorage của trình duyệt.
+Chạy `node qa/harness/notifications-check.mjs` để kiểm tra chuông client/admin, cập nhật trạng thái, lưu đã đọc, tách tài khoản, điều hướng, khách chưa đăng nhập, lỗi API và giao diện mobile. Script dùng API giả lập, không ghi database. Thông báo khách hàng hiển thị trạng thái mới nhất của từng đơn. Dấu đã đọc theo tài khoản được lưu trong tab hiện tại.
 
 Chạy `node qa/harness/search-check.mjs` để kiểm tra tìm kiếm admin: gọi song song ba API, hiện kết quả từng nhóm, debounce, bỏ phản hồi cũ, hủy khi đóng, lỗi từng API và điều khiển bàn phím. Script giữ phản hồi API giả lập để xác nhận truy vấn nhanh không phải chờ truy vấn chậm; không đo hiệu năng phần cứng hoặc backend thật.
 
@@ -67,3 +77,5 @@ Backend tự chạy migration `backend/src/main/resources/order_shipping.sql` kh
 - Không dùng file seed gốc làm mục tiêu append của ứng dụng: script sao chép vào cây thư mục QA trước khi khởi động backend.
 - Endpoint SQL điều khiển `15433` chỉ bind `127.0.0.1`, phục vụ truy vấn trạng thái giữa các bước kiểm thử; không triển khai nó ra ngoài.
 - Fixtures có mật khẩu tài khoản QA, không chứa mật khẩu Supabase. Thư mục runtime, cache npm và node_modules được bỏ qua bởi `qa/.gitignore`.
+
+Kết quả rà soát ngày 12/11/2026: [AUDIT-2026-11-12.md](AUDIT-2026-11-12.md). Chạy `node qa/harness/audit-ui-check.mjs` để kiểm tra request chậm, tab ẩn, dừng polling khi đơn kết thúc, hủy request sản phẩm cũ và bỏ phản hồi lỗi thời. Script dùng API giả lập, không ghi database. `clean-start.mjs` kiểm tra thêm việc đăng ký không sửa seed và restart không thay đổi ngày/tổng tiền đơn cũ.

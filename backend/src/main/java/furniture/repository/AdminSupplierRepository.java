@@ -6,6 +6,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -22,6 +23,7 @@ import furniture.model.admin.supplier.SupplierRequest;
 import furniture.model.admin.supplier.SupplierResponse;
 import jakarta.annotation.PostConstruct;
 
+// SQL nhà cung cấp, phiếu, chi tiết phiếu và tăng kho sau khi hoàn tất.
 @Repository
 public class AdminSupplierRepository {
 
@@ -32,6 +34,7 @@ public class AdminSupplierRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Đồng bộ bộ sinh ID với dữ liệu nhập sẵn để lượt ghi mới tránh trùng mã.
     @PostConstruct
     public void syncSequence() {
         try {
@@ -48,6 +51,7 @@ public class AdminSupplierRepository {
         }
     }
 
+    // Lấy ID được DB sinh sau câu INSERT qua KeyHolder.
     private Long extractId(KeyHolder keyHolder) {
         Map<String, Object> keys = keyHolder.getKeys();
         if (keys != null) {
@@ -65,7 +69,7 @@ public class AdminSupplierRepository {
         }
     }
 
-    @SuppressWarnings("null")
+    // Lấy danh sách nhà cung cấp kèm số phiếu đã lập.
     public List<SupplierResponse> findAllWithReceiptCount(String search) {
         StringBuilder sql = new StringBuilder("""
                 SELECT s.id, s.name, s.phone, s.email, s.address,
@@ -106,6 +110,7 @@ public class AdminSupplierRepository {
         ), params.toArray());
     }
 
+    // Đọc thông tin và số liệu liên quan của một nhà cung cấp.
     public SupplierResponse findById(Long id) {
         String sql = """
                 SELECT s.id, s.name, s.phone, s.email, s.address,
@@ -130,6 +135,7 @@ public class AdminSupplierRepository {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    // Kiểm tra trùng tên nhà cung cấp trước khi tạo.
     public boolean existsByName(String name) {
         if (name == null || name.trim().isEmpty()) return false;
         Integer count = jdbcTemplate.queryForObject(
@@ -140,6 +146,7 @@ public class AdminSupplierRepository {
         return count != null && count > 0;
     }
 
+    // Kiểm tra trùng tên khi bỏ qua hồ sơ đang sửa.
     public boolean existsByNameExcludingId(String name, Long id) {
         if (name == null || name.trim().isEmpty()) return false;
         Integer count = jdbcTemplate.queryForObject(
@@ -151,6 +158,7 @@ public class AdminSupplierRepository {
         return count != null && count > 0;
     }
 
+    // Kiểm tra ID nhà cung cấp còn tồn tại.
     public boolean existsById(Long id) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.suppliers WHERE id = ?",
@@ -160,6 +168,7 @@ public class AdminSupplierRepository {
         return count != null && count > 0;
     }
 
+    // Đếm phiếu đã liên kết trước khi cho phép xóa nhà cung cấp.
     public Long countReceiptsBySupplierId(Long supplierId) {
         Long count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.purchase_receipts WHERE supplier_id = ?",
@@ -169,6 +178,7 @@ public class AdminSupplierRepository {
         return count != null ? count : 0L;
     }
 
+    // Ghi hồ sơ nhà cung cấp và trả mã mới.
     public Long insertSupplier(SupplierRequest req) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -186,6 +196,7 @@ public class AdminSupplierRepository {
         return extractId(keyHolder);
     }
 
+    // Lưu thông tin liên hệ và tên đã được kiểm tra.
     public void updateSupplier(Long id, SupplierRequest req) {
         jdbcTemplate.update(
                 "UPDATE public.suppliers SET name = ?, phone = ?, email = ?, address = ? WHERE id = ?",
@@ -197,22 +208,25 @@ public class AdminSupplierRepository {
         );
     }
 
+    // Xóa bản ghi sau khi tầng nghiệp vụ kiểm tra dữ liệu liên quan.
     public void deleteSupplier(Long id) {
         jdbcTemplate.update("DELETE FROM public.suppliers WHERE id = ?", id);
     }
 
+    // Liệt kê các phiếu thuộc một nhà cung cấp.
     public List<PurchaseReceiptSummaryDto> findReceiptsBySupplierId(Long supplierId) {
         String sql = """
                 SELECT pr.id, pr.supplier_id, pr.staff_id,
-                       COALESCE(st.full_name, u.username, 'Nhân viên #' || pr.staff_id) AS staff_name,
+                       COALESCE(creator.username, st.full_name, u.username, 'Nhân viên #' || pr.staff_id) AS staff_name,
                        pr.receipt_date, pr.status, pr.total_amount,
                        COUNT(pri.product_id) AS total_items_count
                 FROM public.purchase_receipts pr
                 LEFT JOIN public.staff st ON st.id = pr.staff_id
                 LEFT JOIN public.users u ON u.id = st.user_id
+                LEFT JOIN public.users creator ON creator.id = pr.created_by
                 LEFT JOIN public.purchase_receipt_items pri ON pri.purchase_receipt_id = pr.id
                 WHERE pr.supplier_id = ?
-                GROUP BY pr.id, pr.supplier_id, pr.staff_id, st.full_name, u.username, pr.receipt_date, pr.status, pr.total_amount
+                GROUP BY pr.id, pr.supplier_id, pr.staff_id, st.full_name, u.username, creator.username, pr.receipt_date, pr.status, pr.total_amount
                 ORDER BY pr.receipt_date DESC, pr.id DESC
                 """;
 
@@ -232,6 +246,7 @@ public class AdminSupplierRepository {
         }, supplierId);
     }
 
+    // Đọc các sản phẩm, số lượng và giá nhập đã ghi cho phiếu.
     public List<PurchaseReceiptItemDto> findReceiptItemsByReceiptId(Long receiptId) {
         String sql = """
                 SELECT pri.purchase_receipt_id, pri.product_id,
@@ -255,6 +270,7 @@ public class AdminSupplierRepository {
         ), receiptId);
     }
 
+    // Tạo bản ghi phiếu và các dòng hàng dùng khi kiểm đếm.
     public Long insertPurchaseReceipt(Long supplierId, Long staffId, String status, List<CreateReceiptRequest.ReceiptItemRequest> items) {
         String receiptStatus = status != null && !status.trim().isEmpty() ? status.trim().toUpperCase() : "PENDING";
         if (!List.of("PENDING", "COMPLETED", "CANCELLED").contains(receiptStatus)) {
@@ -320,24 +336,47 @@ public class AdminSupplierRepository {
         return receiptId;
     }
 
-    public void updateReceiptStatus(Long receiptId, String newStatus) {
-        String status = newStatus != null ? newStatus.trim().toUpperCase() : "PENDING";
+    // Lưu tài khoản đã tạo phiếu để xác định người phụ trách kiểm đếm.
+    public void recordReceiptCreator(Long receiptId, Long userId) {
+        jdbcTemplate.update("UPDATE public.purchase_receipts SET created_by = ? WHERE id = ?", userId, receiptId);
+    }
+
+    // Kiểm tra mã sản phẩm của dòng nhập có trong kho dữ liệu.
+    public boolean productExists(Long id) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("SELECT EXISTS (SELECT 1 FROM public.products WHERE id = ?)", Boolean.class, id));
+    }
+
+    // Kiểm tra hồ sơ nhân viên được gắn vào phiếu.
+    public boolean staffExists(Long id) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("SELECT EXISTS (SELECT 1 FROM public.staff WHERE id = ?)", Boolean.class, id));
+    }
+
+    // Đọc trạng thái phiếu theo nhà cung cấp và khóa dòng khi được yêu cầu.
+    public String getReceiptStatus(Long supplierId, Long receiptId, boolean lock) throws IllegalArgumentException {
+        var statuses = jdbcTemplate.queryForList(
+                "SELECT status FROM public.purchase_receipts WHERE supplier_id = ? AND id = ?" + (lock ? " FOR UPDATE" : ""),
+                String.class, supplierId, receiptId);
+        if (statuses.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy phiếu nhập kho của nhà cung cấp này.");
+        }
+        return statuses.get(0);
+    }
+
+    // Đổi trạng thái phiếu hợp lệ và cộng tồn khi chuyển sang COMPLETED.
+    public void updateReceiptStatus(Long supplierId, Long receiptId, String newStatus) throws IllegalArgumentException {
+        String status = newStatus != null ? newStatus.trim().toUpperCase(Locale.ROOT) : "";
         if (!List.of("PENDING", "COMPLETED", "CANCELLED").contains(status)) {
             throw new IllegalArgumentException("Trạng thái không hợp lệ: " + newStatus);
         }
 
-        String currentStatus = jdbcTemplate.queryForObject(
-                "SELECT status FROM public.purchase_receipts WHERE id = ?",
-                String.class,
-                receiptId
-        );
-
-        if (currentStatus == null) {
-            throw new IllegalArgumentException("Không tìm thấy phiếu nhập kho với ID: " + receiptId);
-        }
+        // Khóa phiếu đến cuối transaction để hai yêu cầu duyệt không cùng cộng kho.
+        String currentStatus = getReceiptStatus(supplierId, receiptId, true);
 
         if (currentStatus.equals(status)) {
             return;
+        }
+        if (!"PENDING".equals(currentStatus)) {
+            throw new IllegalArgumentException("Phiếu đã hoàn tất hoặc đã hủy không được thay đổi trạng thái.");
         }
 
         // Cập nhật trạng thái

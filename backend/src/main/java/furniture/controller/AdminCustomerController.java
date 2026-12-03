@@ -22,6 +22,7 @@ import furniture.model.admin.customer.UpdateCustomerRequest;
 import furniture.service.AdminCustomerService;
 import jakarta.validation.Valid;
 
+// API tra hồ sơ khách, chỉnh thông tin và xuất CSV.
 @RestController
 @RequestMapping("/api/admin/customers")
 @CrossOrigin(origins = "*")
@@ -33,6 +34,7 @@ public class AdminCustomerController {
         this.adminCustomerService = adminCustomerService;
     }
 
+    // GET /api/admin/customers — Truy vấn danh sách khách theo bộ lọc và trang hiện tại.
     @GetMapping
     public ResponseEntity<?> getCustomers(
             @RequestParam(required = false) String keyword,
@@ -52,6 +54,7 @@ public class AdminCustomerController {
         }
     }
 
+    // GET /api/admin/customers/{id} — Ghép hồ sơ, thống kê mua hàng, các đơn và dòng giỏ cho màn chi tiết.
     @GetMapping("/{id}")
     public ResponseEntity<?> getCustomerDetail(@PathVariable Long id) {
         try {
@@ -66,6 +69,7 @@ public class AdminCustomerController {
         }
     }
 
+    // PUT /api/admin/customers/{id} — Kiểm tra dữ liệu hồ sơ và email trùng trước khi cập nhật.
     @PutMapping("/{id}")
     public ResponseEntity<?> updateCustomer(
             @PathVariable Long id,
@@ -82,6 +86,7 @@ public class AdminCustomerController {
         }
     }
 
+    // GET /api/admin/customers/export — Trả dữ liệu khách dạng CSV theo điều kiện lọc.
     @GetMapping("/export")
     public ResponseEntity<?> exportCustomers(
             @RequestParam(required = false) String keyword,

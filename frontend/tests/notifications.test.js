@@ -1,15 +1,23 @@
+// Kiểm tra cách tạo và lưu trạng thái thông báo của đơn.
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { getOrderNotifications, loadReadNotificationIds, saveReadNotificationIds } from '../src/lib/notifications.js'
+import {
+  formatNotificationTime,
+  getOrderNotifications,
+  loadReadNotificationIds,
+  parseNotificationTimestamp,
+  saveReadNotificationIds,
+  sortAdminNotifications,
+} from '../src/lib/notifications.js'
 
 beforeEach(() => {
   const values = new Map()
-  globalThis.localStorage = {
+  globalThis.sessionStorage = {
     getItem: key => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
   }
 })
-afterEach(() => { delete globalThis.localStorage })
+afterEach(() => { delete globalThis.sessionStorage })
 
 test('order notifications cover the actual lifecycle and ignore unsupported records', () => {
   const statuses = ['PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED', 'CANCELLED']
@@ -31,17 +39,45 @@ test('reading one stage does not hide a later stage of the same order', () => {
   assert.equal(loadReadNotificationIds('admin_4').size, 0)
 })
 
+test('dismissals persist per customer and status without changing orders or read state', () => {
+  const orders = [{ id: 42, status: 'CONFIRMED' }, { id: 43, status: 'COMPLETED' }]
+  const original = structuredClone(orders)
+  const [item] = getOrderNotifications(orders)
+  saveReadNotificationIds('customer_4_dismissed', new Set([item.id]))
+  const dismissed = loadReadNotificationIds('customer_4_dismissed')
+  assert.deepEqual(getOrderNotifications(orders, dismissed).map(item => item.orderId), [43])
+  assert.deepEqual(orders, original)
+  assert.equal(getOrderNotifications(orders, loadReadNotificationIds('customer_5_dismissed')).length, 2)
+  assert.equal(loadReadNotificationIds('customer_4').size, 0)
+  assert.equal(getOrderNotifications([{ id: 42, status: 'SHIPPING' }], dismissed).length, 1)
+  assert.equal(getOrderNotifications([orders[0]], dismissed).length, 0)
+})
+
 test('corrupt and blocked storage never prevents reading notifications', () => {
-  localStorage.setItem('broken', '{')
-  localStorage.setItem('object', '{}')
-  localStorage.setItem('mixed', '["order-42-SHIPPING", null, 5]')
+  sessionStorage.setItem('broken', '{')
+  sessionStorage.setItem('object', '{}')
+  sessionStorage.setItem('mixed', '["order-42-SHIPPING", null, 5]')
   assert.equal(loadReadNotificationIds('broken').size, 0)
   assert.equal(loadReadNotificationIds('object').size, 0)
   assert.deepEqual([...loadReadNotificationIds('mixed')], ['order-42-SHIPPING'])
-  globalThis.localStorage = {
+  globalThis.sessionStorage = {
     getItem() { throw new Error('blocked') },
     setItem() { throw new Error('blocked') },
   }
   assert.equal(loadReadNotificationIds('any').size, 0)
   assert.doesNotThrow(() => saveReadNotificationIds('any', new Set(['order-42-SHIPPING'])))
+})
+
+test('admin notifications place newest orders and staff activities first and stock alerts after', () => {
+  const orderOld = { id: 'order-10', kind: 'event', timestamp: parseNotificationTimestamp('2026-11-30 08:10:00'), sortId: 10 }
+  const staffEdit = { id: 'activity-5', kind: 'event', timestamp: parseNotificationTimestamp('2026-11-30T01:15:00Z'), sortId: 5 }
+  const orderNew = { id: 'order-11', kind: 'event', timestamp: parseNotificationTimestamp('2026-11-30T08:20:00'), sortId: 11 }
+  const undatedOrder = { id: 'order-9', kind: 'event', timestamp: null, sortId: 9 }
+  const outOfStock = { id: 'stock-1-0', kind: 'stock', stockQty: 0, sortId: 1 }
+  const lowStock = { id: 'stock-2-3', kind: 'stock', stockQty: 3, sortId: 2 }
+
+  const sorted = sortAdminNotifications([outOfStock, orderOld, lowStock, staffEdit, undatedOrder, orderNew])
+  assert.deepEqual(sorted.map(item => item.id), ['order-11', 'activity-5', 'order-10', 'order-9', 'stock-1-0', 'stock-2-3'])
+  assert.match(formatNotificationTime('2026-11-30 08:10:00'), /08:10:00/)
+  assert.equal(parseNotificationTimestamp(null), null)
 })

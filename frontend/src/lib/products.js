@@ -1,6 +1,7 @@
 import { getApiBaseUrl } from './apiConfig.js'
+import { productImageUrl } from './productImages.js'
 
-const CACHE_KEY = 'furniture_cached_products'
+let cachedProducts = []
 
 /**
  * Tải danh sách sản phẩm từ Backend API với cơ chế tự động cache và fallback an toàn
@@ -13,55 +14,30 @@ export async function loadProducts() {
 
     const rows = await response.json()
     if (Array.isArray(rows)) {
-      const mapped = rows.map((row) => {
-        // Tìm số lượng dự phòng theo đúng tồn kho database nếu backend chưa restart
-        const matched = DEFAULT_PRODUCTS.find((p) => p.id === row.id)
-        const fallbackQty = matched?.quantity ?? 10
+      const mapped = rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        category: row.category ?? 'Khác',
+        price: Number(row.price),
+        discountPercent: row.discountPercent,
+        discountedPrice: row.discountedPrice,
+        soldQuantity: row.soldQuantity ?? null,
+        bestSeller: row.bestSeller === true,
+        badge: '',
+        image: productImageUrl(row.imageUrl),
+        quantity: Number.isSafeInteger(row.quantity) && row.quantity >= 0 ? row.quantity : null,
+      }))
 
-        // Ưu tiên số lượng backend trả về, nếu undefined (do backend chưa restart) lấy từ danh sách chuẩn
-        const quantity =
-          row.quantity !== undefined && row.quantity !== null
-            ? Number(row.quantity)
-            : fallbackQty
-
-        return {
-          id: row.id,
-          name: row.name,
-          category: row.category ?? 'Khác',
-          price: Number(row.price),
-          badge: '',
-          image: row.imageUrl || '',
-          quantity,
-        }
-      })
-
-      // Lưu vào cache
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(mapped))
-      } catch {
-        // Bỏ qua lỗi quota
-      }
-
+      cachedProducts = mapped
       return { products: mapped, error: null }
     }
     throw new Error('Danh sách sản phẩm trống')
   } catch (error) {
     console.warn('Lỗi kết nối Backend products, đang kiểm tra cache...', error)
 
-    // Fallback 1: Lấy từ cache localStorage nếu đã từng tải thành công
-    try {
-      const cached = localStorage.getItem(CACHE_KEY)
-      if (cached) {
-        const parsed = JSON.parse(cached)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return { products: parsed, error }
-        }
-      }
-    } catch {
-      // Bỏ qua lỗi parse
+    if (cachedProducts.length) {
+      return { products: cachedProducts.map(product => ({ ...product, quantity: null, discountPercent: null, discountedPrice: null, soldQuantity: null, bestSeller: false })), error }
     }
-
-    // Fallback 2: Danh sách mặc định từ hệ thống đồng bộ theo database
     return {
       products: DEFAULT_PRODUCTS,
       error,

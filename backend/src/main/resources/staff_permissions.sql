@@ -1,3 +1,4 @@
+-- Thêm loại nhân viên và thông tin phiên phục vụ kiểm tra quyền.
 ALTER TABLE public.staff ADD COLUMN IF NOT EXISTS staff_type VARCHAR(20) NOT NULL DEFAULT 'SALES'
     CHECK (staff_type IN ('SALES', 'WAREHOUSE', 'CONTENT'));
 

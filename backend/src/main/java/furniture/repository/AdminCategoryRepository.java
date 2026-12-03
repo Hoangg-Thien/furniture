@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 import furniture.model.admin.category.CategoryResponse;
 import jakarta.annotation.PostConstruct;
 
+// SQL danh mục, số sản phẩm theo danh mục và trạng thái hiển thị.
 @Repository
 public class AdminCategoryRepository {
 
@@ -25,6 +26,7 @@ public class AdminCategoryRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Bổ sung cột trạng thái để DB cũ hỗ trợ ẩn danh mục.
     @PostConstruct
     public void ensureActiveColumn() {
         try {
@@ -35,6 +37,7 @@ public class AdminCategoryRepository {
         }
     }
 
+    // Lấy ID được DB sinh sau câu INSERT qua KeyHolder.
     private Long extractId(KeyHolder keyHolder) {
         Map<String, Object> keys = keyHolder.getKeys();
         if (keys != null) {
@@ -52,7 +55,7 @@ public class AdminCategoryRepository {
         }
     }
 
-    @SuppressWarnings("null")
+    // Ghép số lượng sản phẩm vào danh sách danh mục có lọc.
     public List<CategoryResponse> findAllWithProductCount(String search, Boolean isActive) {
         StringBuilder sql = new StringBuilder("""
                 SELECT c.id, c.name, c.description, COUNT(p.id) AS product_count,
@@ -91,10 +94,12 @@ public class AdminCategoryRepository {
         ), params.toArray());
     }
 
+    // Ghép số lượng sản phẩm vào danh sách danh mục có lọc.
     public List<CategoryResponse> findAllWithProductCount(String search) {
         return findAllWithProductCount(search, null);
     }
 
+    // Lấy thông tin và số liệu của một danh mục.
     public CategoryResponse findById(Long id) {
         String sql = """
                 SELECT c.id, c.name, c.description, COUNT(p.id) AS product_count,
@@ -116,6 +121,7 @@ public class AdminCategoryRepository {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    // Kiểm tra trùng tên trước khi tạo danh mục.
     public boolean existsByName(String name) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.categories WHERE LOWER(name) = LOWER(?)",
@@ -125,6 +131,7 @@ public class AdminCategoryRepository {
         return count != null && count > 0;
     }
 
+    // Kiểm tra tên trùng ngoài chính danh mục đang sửa.
     public boolean existsByNameExcludingId(String name, Long id) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.categories WHERE LOWER(name) = LOWER(?) AND id != ?",
@@ -135,6 +142,7 @@ public class AdminCategoryRepository {
         return count != null && count > 0;
     }
 
+    // Kiểm tra sự tồn tại của danh mục theo ID.
     public boolean existsById(Long id) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.categories WHERE id = ?",
@@ -144,6 +152,7 @@ public class AdminCategoryRepository {
         return count != null && count > 0;
     }
 
+    // Đếm sản phẩm liên quan để kiểm tra ràng buộc danh mục.
     public Long countProductsByCategoryId(Long categoryId) {
         Long count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.products WHERE category_id = ?",
@@ -153,6 +162,7 @@ public class AdminCategoryRepository {
         return count != null ? count : 0L;
     }
 
+    // Đếm các sản phẩm còn hoạt động trong danh mục.
     public Long countActiveProductsByCategoryId(Long categoryId) {
         Long count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.products WHERE category_id = ? AND is_active = true",
@@ -162,6 +172,7 @@ public class AdminCategoryRepository {
         return count != null ? count : 0L;
     }
 
+    // Thêm danh mục và trả ID do DB sinh.
     public Long insertCategory(String name, String description, Boolean isActive) {
         boolean active = isActive == null || Boolean.TRUE.equals(isActive);
         KeyHolder keyHolder = new GeneratedKeyHolder();
@@ -179,10 +190,12 @@ public class AdminCategoryRepository {
         return extractId(keyHolder);
     }
 
+    // Thêm danh mục và trả ID do DB sinh.
     public Long insertCategory(String name, String description) {
         return insertCategory(name, description, true);
     }
 
+    // Ghi thông tin mới của danh mục hiện tại.
     public void updateCategory(Long id, String name, String description, Boolean isActive) {
         if (isActive != null) {
             jdbcTemplate.update(
@@ -202,18 +215,22 @@ public class AdminCategoryRepository {
         }
     }
 
+    // Ghi thông tin mới của danh mục hiện tại.
     public void updateCategory(Long id, String name, String description) {
         updateCategory(id, name, description, null);
     }
 
+    // Đổi cờ hiển thị của danh mục.
     public void updateCategoryActive(Long id, boolean isActive) {
         jdbcTemplate.update("UPDATE public.categories SET is_active = ? WHERE id = ?", isActive, id);
     }
 
+    // Đổi trạng thái sản phẩm khi được yêu cầu đồng bộ theo danh mục.
     public void updateProductsActiveByCategoryId(Long categoryId, boolean isActive) {
         jdbcTemplate.update("UPDATE public.products SET is_active = ? WHERE category_id = ?", isActive, categoryId);
     }
 
+    // Xóa danh mục sau khi service kiểm tra ràng buộc.
     public void deleteCategory(Long id) {
         jdbcTemplate.update("DELETE FROM public.categories WHERE id = ?", id);
     }

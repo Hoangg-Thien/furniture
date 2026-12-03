@@ -1,5 +1,6 @@
 import { X, LogOut, User, Mail, Phone, MapPin, ShieldCheck, Package } from 'lucide-react'
 
+// Điểm vào giao diện hồ sơ cá nhân từ khu vực cửa hàng.
 export default function ProfileModal({ isOpen, user, onClose, onLogout, onOpenMyOrders }) {
   if (!isOpen || !user) return null
 

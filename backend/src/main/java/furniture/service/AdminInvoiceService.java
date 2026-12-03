@@ -33,6 +33,7 @@ import furniture.repository.AdminInvoiceRepository;
 import furniture.repository.AdminOrderRepository;
 import furniture.repository.AdminStaffRepository;
 
+// Đối soát số tiền đơn COD, quản lý hóa đơn và dựng bản PDF.
 @Service
 public class AdminInvoiceService {
 
@@ -49,6 +50,7 @@ public class AdminInvoiceService {
         this.adminStaffRepository = adminStaffRepository;
     }
 
+    // Chuyển bộ lọc và phân trang sang tầng truy vấn hóa đơn.
     public PageResponse<InvoiceSummaryDto> getInvoices(
             String search,
             String paymentMethod,
@@ -60,14 +62,17 @@ public class AdminInvoiceService {
         return adminInvoiceRepository.findInvoices(search, paymentMethod, paymentStatus, fromDate, toDate, page, size);
     }
 
+    // Cung cấp các số liệu nhanh cho trang hóa đơn.
     public InvoiceStatusCountDto getStatusCounts() {
         return adminInvoiceRepository.countStats();
     }
 
+    // Lấy đơn đủ điều kiện lập hóa đơn để hiển thị trong danh sách chọn.
     public List<EligibleOrderDto> getEligibleOrders() {
         return adminInvoiceRepository.findEligibleOrders();
     }
 
+    // Đọc hóa đơn và báo lỗi nếu mã chứng từ không còn tồn tại.
     public InvoiceDetailDto getInvoiceDetail(Long id) {
         InvoiceDetailDto detail = adminInvoiceRepository.findDetailById(id);
         if (detail == null) {
@@ -76,6 +81,7 @@ public class AdminInvoiceService {
         return detail;
     }
 
+    // Chuẩn bị bản xem trước dựa trên dữ liệu đơn trước khi lập hóa đơn.
     public InvoiceCalculationDto previewCalculation(PreviewInvoiceRequest req) {
         if (req.orderId() == null) {
             throw new IllegalArgumentException("Mã đơn hàng không được để trống!");
@@ -91,7 +97,7 @@ public class AdminInvoiceService {
             return new InvoiceCalculationDto(order.id(), order.subtotal(), order.discountAmount(),
                     BigDecimal.ZERO, order.voucherCode(), true,
                     "Giữ nguyên số tiền và giảm giá đã chốt khi đặt hàng.", false,
-                    BigDecimal.ZERO, BigDecimal.ZERO, order.finalTotal());
+                    BigDecimal.ZERO, BigDecimal.ZERO, order.getMerchandiseSubtotal(), order.getShippingFee(), order.finalTotal());
         }
 
         BigDecimal subtotal = order.subtotal() != null ? order.subtotal() : BigDecimal.ZERO;
@@ -112,6 +118,9 @@ public class AdminInvoiceService {
             } else {
                 VoucherDto v = voucherOpt.get();
                 voucherMessage = checkVoucherValidity(v, baseAmount);
+                if (voucherMessage == null && "VIP".equals(v.voucherType())
+                        && !adminInvoiceRepository.matchesVoucherTier(order.customerId(), v.customerTier()))
+                    voucherMessage = "Voucher không dành cho hạng khách hàng này";
                 if (voucherMessage == null) {
                     voucherValid = true;
                     // Thuật toán: MIN(baseAmount * % / 100, maximumDiscount)
@@ -148,10 +157,13 @@ public class AdminInvoiceService {
                 includeVat,
                 vatPercent,
                 vatAmount,
+                order.getMerchandiseSubtotal(),
+                order.getShippingFee(),
                 finalAmount
         );
     }
 
+    // Khóa đơn đã giao, chặn hóa đơn trùng và kiểm tra lại tổng tiền đã chốt.
     @Transactional
     public InvoiceDetailDto createInvoice(CreateInvoiceRequest req, Long staffUserId) {
         if (req.orderId() == null) throw new IllegalArgumentException("Mã đơn hàng không được để trống!");
@@ -170,6 +182,7 @@ public class AdminInvoiceService {
             Optional<Map<String, Object>> staff = adminStaffRepository.findByUserId(staffUserId);
             if (staff.isPresent()) staffId = ((Number) staff.get().get("id")).longValue();
         }
+        // Dùng cùng quy tắc đối soát COD với luồng hoàn tất đơn tự động.
         return recordCompletedInvoice(order, req.paymentMethod(), staffId, req.notes());
     }
 
@@ -203,6 +216,7 @@ public class AdminInvoiceService {
         return adminInvoiceRepository.findDetailById(id);
     }
 
+    // Giữ lại voucher và tổng tiền đã chốt, chặn thêm VAT vào hóa đơn COD.
     private void validateLockedTotal(OrderDetailDto order, String voucherCode, Boolean includeVat) {
         String requested = voucherCode == null ? "" : voucherCode.trim();
         String original = order.voucherCode() == null ? "" : order.voucherCode();
@@ -211,6 +225,7 @@ public class AdminInvoiceService {
         }
     }
 
+    // Kiểm tra thời gian, trạng thái và các điều kiện của mã dùng trong tính toán hóa đơn.
     private String checkVoucherValidity(VoucherDto v, BigDecimal orderAmount) {
         LocalDateTime now = LocalDateTime.now();
         if (!"ACTIVE".equalsIgnoreCase(v.status())) {
@@ -232,11 +247,13 @@ public class AdminInvoiceService {
         return null;
     }
 
+    // Định dạng tiền để đưa vào thông tin hiển thị khi tính hóa đơn.
     private String formatCurrency(BigDecimal amount) {
         if (amount == null) return "0 đ";
         return String.format("%,d đ", amount.longValue());
     }
 
+    // Dựng bản PDF từ hóa đơn và các dòng sản phẩm đã lưu.
     public byte[] generatePdfBytes(Long invoiceId) {
         InvoiceDetailDto invoice = getInvoiceDetail(invoiceId);
 
@@ -305,7 +322,16 @@ public class AdminInvoiceService {
             // Tổng thanh toán
             streamContent.append("/F1 10 Tf\n");
             streamContent.append("0 -18 Td\n");
-            streamContent.append("(").append(escapePdf(String.format("%65s: %16s VND", "Tong tien hang", formatNumber(invoice.subtotalAmount())))).append(") Tj\n");
+            BigDecimal merchandiseSubtotal = invoice.getMerchandiseSubtotal();
+            BigDecimal shippingFee = invoice.getShippingFee();
+            streamContent.append("(").append(escapePdf(String.format("%65s: %16s VND",
+                    merchandiseSubtotal == null ? "Tam tinh truoc giam gia" : "Tong tien hang",
+                    formatNumber(merchandiseSubtotal == null ? invoice.subtotalAmount() : merchandiseSubtotal)))).append(") Tj\n");
+            if (shippingFee != null && shippingFee.signum() > 0) {
+                streamContent.append("0 -15 Td\n");
+                streamContent.append("(").append(escapePdf(String.format("%65s: %16s VND",
+                        "Phi giao hang", formatNumber(shippingFee)))).append(") Tj\n");
+            }
 
             if (invoice.discountAmount() != null && invoice.discountAmount().signum() > 0) {
                 streamContent.append("0 -15 Td\n");
@@ -395,21 +421,25 @@ public class AdminInvoiceService {
         return baos.toByteArray();
     }
 
+    // Định dạng giá trị số theo cách hiển thị trên chứng từ PDF.
     private String formatNumber(BigDecimal amount) {
         if (amount == null) return "0";
         return String.format("%,d", amount.longValue());
     }
 
+    // Giới hạn độ dài dòng chữ để vừa cột trên PDF.
     private String truncate(String text, int max) {
         if (text == null) return "";
         return text.length() <= max ? text : text.substring(0, max - 3) + "...";
     }
 
+    // Thoát ký tự điều khiển trước khi chèn nội dung vào cú pháp PDF.
     private String escapePdf(String text) {
         if (text == null) return "";
         return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)");
     }
 
+    // Chuyển chữ có dấu sang dạng tương thích với font PDF đang dùng.
     private String stripAccents(String s) {
         if (s == null) return "";
         String normalized = Normalizer.normalize(s, Normalizer.Form.NFD);

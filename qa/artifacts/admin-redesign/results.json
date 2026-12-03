@@ -9,7 +9,7 @@
     "Vietnamese accent-insensitive live search and reset",
     "Status, time filters, KPI totals stay stable",
     "Edit campaign and toggle status",
-    "Detail loading, all four tabs and discount writes",
+    "Detail loading, discount writes and voucher creation",
     "Delete requires explicit confirmation",
     "Global search uses configured backend",
     "Detail API failure shows recoverable dialog",

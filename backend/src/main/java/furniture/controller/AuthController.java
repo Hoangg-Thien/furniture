@@ -23,6 +23,7 @@ import furniture.model.UpdateProfileRequest;
 import furniture.service.AuthService;
 import furniture.service.AdminSessionService;
 
+// API đăng ký, đăng nhập, hồ sơ và phiên của khách.
 @RestController
 @RequestMapping("/api/auth")
 @CrossOrigin(origins = "*")
@@ -36,6 +37,7 @@ public class AuthController {
         this.sessions = sessions;
     }
 
+    // POST /api/auth/register — Kiểm tra dữ liệu rồi tạo tài khoản và hồ sơ khách tương ứng.
     @PostMapping("/register")
     public ResponseEntity<?> register(@RequestBody RegisterRequest req) {
         try {
@@ -50,6 +52,7 @@ public class AuthController {
         }
     }
 
+    // POST /api/auth/login — Nhận thông tin đăng nhập và trả token khi xác thực thành công.
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest req) {
         try {
@@ -68,6 +71,7 @@ public class AuthController {
         }
     }
 
+    // GET /api/auth/me — Ghép thông tin tài khoản, hồ sơ và hạng thành viên để trả về cho giao diện.
     @GetMapping("/me")
     public ResponseEntity<?> getProfile(@RequestParam Long userId) {
         try {
@@ -82,6 +86,7 @@ public class AuthController {
         }
     }
 
+    // PUT /api/auth/update/{userId} — Kiểm tra trùng email và xác minh mật khẩu hiện tại nếu khách đổi mật khẩu.
     @PutMapping("/update/{userId}")
     public ResponseEntity<?> updateProfile(@PathVariable Long userId, @RequestBody UpdateProfileRequest req) {
         try {
@@ -98,17 +103,20 @@ public class AuthController {
         }
     }
 
+    // POST /api/auth/logout — Kết thúc phiên đang được dùng trong Authorization.
     @PostMapping("/logout")
     public Map<String, String> logout(@RequestHeader("Authorization") String authorization) {
         sessions.logout(authorization);
         return Map.of("message", "Đã đăng xuất");
     }
 
+    // GET /api/auth/users — Nhận điều kiện lọc từ giao diện và trả kết quả truy vấn.
     @GetMapping("/users")
     public List<Map<String, Object>> getAllUsers() {
         return authService.getAllUsers();
     }
 
+    // GET /api/auth/customers — Nhận điều kiện lọc từ giao diện và trả kết quả truy vấn.
     @GetMapping("/customers")
     public List<Map<String, Object>> getAllCustomers() {
         return authService.getAllCustomers();

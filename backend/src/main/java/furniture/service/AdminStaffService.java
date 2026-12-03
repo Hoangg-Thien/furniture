@@ -14,6 +14,7 @@ import furniture.repository.AdminStaffRepository;
 import furniture.repository.AdminUserRepository;
 import furniture.util.PasswordUtil;
 
+// Quản lý hồ sơ nhân viên và tài khoản liên kết với hồ sơ.
 @Service
 public class AdminStaffService {
 
@@ -25,10 +26,12 @@ public class AdminStaffService {
         this.adminUserRepository = adminUserRepository;
     }
 
+    // Lấy danh sách nhân viên theo tìm kiếm, trạng thái và phân trang.
     public PageResponse<StaffSummaryDto> searchStaff(String keyword, Boolean isActive, int page, int size) {
         return adminStaffRepository.searchStaff(keyword, isActive, page, size);
     }
 
+    // Tạo tài khoản với vai trò nhân viên cùng hồ sơ công việc tương ứng.
     @Transactional
     public StaffSummaryDto createStaff(CreateStaffRequest req) {
         validateStaffType(req.staffType());
@@ -56,7 +59,7 @@ public class AdminStaffService {
         String address = req.address() != null && !req.address().trim().isEmpty() ? req.address().trim() : null;
 
         // 1. Tạo tài khoản User đăng nhập
-        String passwordHash = PasswordUtil.hash(req.password().trim());
+        String passwordHash = PasswordUtil.hashPassword(req.password().trim());
         Long userId = adminUserRepository.insertUser(username, passwordHash, "STAFF", true);
 
         // 2. Tạo hồ sơ nhân viên Staff
@@ -68,6 +71,7 @@ public class AdminStaffService {
                 0L, 0L, true, LocalDateTime.now(), staffType);
     }
 
+    // Kiểm tra hồ sơ và loại nhân viên trước khi lưu.
     @Transactional
     public void updateStaff(Long staffId, UpdateStaffRequest req) {
         validateStaffType(req.staffType());
@@ -96,12 +100,14 @@ public class AdminStaffService {
         adminStaffRepository.updateStaff(staffId, req.fullName().trim(), newEmail, phone, address, req.staffType());
     }
 
+    // Chặn loại nhân viên ngoài các giá trị hệ thống dùng để cấp quyền.
     private void validateStaffType(String staffType) {
         if (staffType != null && !java.util.Set.of("SALES", "WAREHOUSE", "CONTENT").contains(staffType)) {
             throw new IllegalArgumentException("Vị trí phải là SALES, WAREHOUSE hoặc CONTENT");
         }
     }
 
+    // Đổi trạng thái của tài khoản liên kết và kiểm tra trường hợp tự khóa.
     @Transactional
     public boolean toggleStaffStatus(Long staffId, Long currentLoggedInUserId) {
         if (staffId == null) {

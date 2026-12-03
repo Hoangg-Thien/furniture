@@ -20,13 +20,13 @@ import furniture.model.admin.AdminIdentity;
 import org.springframework.web.bind.annotation.RestController;
 
 import furniture.model.admin.supplier.CreateReceiptRequest;
-import furniture.model.admin.supplier.PurchaseReceiptItemDto;
 import furniture.model.admin.supplier.PurchaseReceiptSummaryDto;
 import furniture.model.admin.supplier.SupplierRequest;
 import furniture.model.admin.supplier.SupplierResponse;
 import furniture.service.AdminSupplierService;
 import jakarta.validation.Valid;
 
+// API nhà cung cấp và dữ liệu phiếu nhập.
 @RestController
 @RequestMapping("/api/admin/suppliers")
 @CrossOrigin(origins = "*")
@@ -38,6 +38,7 @@ public class AdminSupplierController {
         this.adminSupplierService = adminSupplierService;
     }
 
+    // GET /api/admin/suppliers — Lấy danh sách nhà cung cấp theo từ khóa.
     @GetMapping
     public ResponseEntity<List<SupplierResponse>> getAllSuppliers(
             @RequestParam(required = false) String search) {
@@ -45,6 +46,7 @@ public class AdminSupplierController {
         return ResponseEntity.ok(list);
     }
 
+    // GET /api/admin/suppliers/{id} — Đọc thông tin một nhà cung cấp trước khi mở hoặc sửa.
     @GetMapping("/{id}")
     public ResponseEntity<?> getSupplierById(@PathVariable Long id) {
         try {
@@ -55,6 +57,7 @@ public class AdminSupplierController {
         }
     }
 
+    // POST /api/admin/suppliers — Kiểm tra tên và liên hệ trước khi ghi hồ sơ mới.
     @PostMapping
     public ResponseEntity<?> createSupplier(@Valid @RequestBody SupplierRequest req) {
         try {
@@ -65,6 +68,7 @@ public class AdminSupplierController {
         }
     }
 
+    // PUT /api/admin/suppliers/{id} — Kiểm tra dữ liệu và tên trùng ngoài hồ sơ đang sửa.
     @PutMapping("/{id}")
     public ResponseEntity<?> updateSupplier(@PathVariable Long id, @Valid @RequestBody SupplierRequest req) {
         try {
@@ -75,6 +79,7 @@ public class AdminSupplierController {
         }
     }
 
+    // DELETE /api/admin/suppliers/{id} — Kiểm tra lịch sử phiếu nhập trước khi xóa nhà cung cấp.
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteSupplier(@PathVariable Long id) {
         try {
@@ -87,6 +92,7 @@ public class AdminSupplierController {
         }
     }
 
+    // GET /api/admin/suppliers/{id}/receipts — Trả lịch sử phiếu của nhà cung cấp theo ID.
     @GetMapping("/{id}/receipts")
     public ResponseEntity<?> getReceipts(@PathVariable Long id) {
         try {
@@ -97,14 +103,19 @@ public class AdminSupplierController {
         }
     }
 
+    // GET /api/admin/suppliers/{id}/receipts/{receiptId}/items — Lấy các dòng nhập của phiếu thuộc nhà cung cấp đang xem.
     @GetMapping("/{id}/receipts/{receiptId}/items")
-    public ResponseEntity<List<PurchaseReceiptItemDto>> getReceiptItems(
+    public ResponseEntity<?> getReceiptItems(
             @PathVariable Long id,
             @PathVariable Long receiptId) {
-        List<PurchaseReceiptItemDto> items = adminSupplierService.getReceiptItems(receiptId);
-        return ResponseEntity.ok(items);
+        try {
+            return ResponseEntity.ok(adminSupplierService.getReceiptItems(id, receiptId));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        }
     }
 
+    // POST /api/admin/suppliers/{id}/receipts — Nhận phiếu mới ở PENDING và gắn nhân viên phụ trách.
     @PostMapping("/{id}/receipts")
     public ResponseEntity<?> createReceipt(
             @PathVariable Long id,
@@ -112,7 +123,8 @@ public class AdminSupplierController {
             @RequestAttribute(AdminIdentity.ATTRIBUTE) AdminIdentity identity) {
         try {
             if ("STAFF".equals(identity.role())) req = new CreateReceiptRequest(identity.staffId(), req.status(), req.items());
-            Long receiptId = adminSupplierService.createReceipt(id, req);
+            if (!"PENDING".equalsIgnoreCase(req.status())) throw new IllegalArgumentException("Phiếu mới phải chờ kiểm đếm và gửi admin duyệt.");
+            Long receiptId = adminSupplierService.createReceipt(id, req, identity.userId());
             return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                     "message", "Tạo phiếu nhập kho thành công",
                     "receiptId", receiptId
@@ -124,6 +136,7 @@ public class AdminSupplierController {
         }
     }
 
+    // PATCH /api/admin/suppliers/{id}/receipts/{receiptId}/status — Nhận yêu cầu hủy phiếu qua endpoint trạng thái.
     @PatchMapping("/{id}/receipts/{receiptId}/status")
     public ResponseEntity<?> updateReceiptStatus(
             @PathVariable Long id,
@@ -131,7 +144,8 @@ public class AdminSupplierController {
             @RequestBody Map<String, String> body) {
         try {
             String status = body.get("status");
-            adminSupplierService.updateReceiptStatus(receiptId, status);
+            if (!"CANCELLED".equalsIgnoreCase(status)) throw new IllegalArgumentException("Vui lòng dùng quy trình gửi kiểm đếm và admin duyệt để hoàn tất phiếu.");
+            adminSupplierService.updateReceiptStatus(id, receiptId, status);
             return ResponseEntity.ok(Map.of("message", "Đã cập nhật trạng thái phiếu nhập"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));

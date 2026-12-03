@@ -1,4 +1,6 @@
-import { useEffect, useState, useMemo } from 'react'
+import { VIP_TIER_LABELS } from '../../lib/vouchers'
+import { useEffect, useState, useMemo, useRef } from 'react'
+import { productImageUrl } from '../../lib/productImages'
 import {
   ArrowLeft,
   ArrowRight,
@@ -32,14 +34,16 @@ import {
   RefreshCw,
   Ticket,
 } from 'lucide-react'
-import { createOrder, saveOrderToLocalHistory, fetchOrderById } from '../../lib/orders'
+import { createOrder, previewOrder, fetchOrderById, getOrderUrl } from '../../lib/orders'
 import CancelOrderDialog from './CancelOrderDialog'
 import OrderShippingInfo from './OrderShippingInfo'
 import { validateVoucherApi, fetchActiveVouchers } from '../../lib/vouchers'
-import { loadCheckoutDraft, saveCheckoutDraft, clearCheckoutDraft } from '../lib/checkout'
+import { FREE_SHIP_THRESHOLD, estimateShippingFee, voucherDiscount, suggestedVoucher as findSuggestedVoucher } from '../lib/checkout'
+import { CART_TIMEOUT_MS } from '../lib/cart'
 import { getAllProvinces, getDistricts, getWards, splitSavedAddress } from '../lib/vietnamLocations'
 import VoucherPickerModal, { calculateVoucherDiscount } from './VoucherPickerModal'
 
+// Định dạng tiền theo kiểu hiển thị tiếng Việt.
 const formatPrice = (price) => `${new Intl.NumberFormat('vi-VN').format(price)}₫`
 
 export const BANKING_CONFIG = {
@@ -67,9 +71,7 @@ export const PAYMENT_METHODS = [
 
 const PAYMENT_METHOD = PAYMENT_METHODS[0]
 
-const SHIPPING_FEE = 35000
-const FREE_SHIP_THRESHOLD = 2000000
-
+// Hiện các bước giao hàng, xác nhận và kết quả của checkout.
 function StepIndicator({ step }) {
   const steps = [
     { id: 1, label: 'Thông tin giao hàng' },
@@ -93,24 +95,54 @@ function StepIndicator({ step }) {
   )
 }
 
+// Hiển thị từng dòng hàng và số tiền lấy từ báo giá đang áp dụng.
 function OrderSummary({
   cartItems,
   cart,
   subtotal,
+  customerTier,
+  isCustomer,
   appliedVoucher,
   voucherInput,
   setVoucherInput,
   onApplyVoucher,
   onRemoveVoucher,
   onQuickApply,
+  promotionBusy,
   voucherError,
   voucherLoading,
   availableVouchers = [],
+  voucherListError,
+  voucherChoices,
+  quote,
+  quoteError,
+  onRetryQuote,
 }) {
   const [pickerOpen, setPickerOpen] = useState(false)
-  const discount = appliedVoucher ? appliedVoucher.discountAmount : 0
-  const shippingFee = subtotal >= FREE_SHIP_THRESHOLD ? 0 : SHIPPING_FEE
-  const total = Math.max(0, subtotal - discount + shippingFee)
+  const [voucherPopupOpen, setVoucherPopupOpen] = useState(false)
+  const voucherDialog = useRef(null)
+  useEffect(() => {
+    if (!voucherPopupOpen) return
+    const dialog = voucherDialog.current
+    if (!dialog) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    dialog.showModal()
+    return () => {
+      dialog.close()
+      document.body.style.overflow = previousOverflow
+    }
+  }, [voucherPopupOpen])
+
+  const discount = Number(quote?.discountAmount || (appliedVoucher ? appliedVoucher.discountAmount : 0))
+  const productDiscountAmount = Number(quote?.automaticDiscountAmount || 0)
+  const voucherDiscountAmount = Number(quote?.voucherDiscountAmount ?? (quote?.voucherId ? Math.max(0, discount - productDiscountAmount) : (appliedVoucher ? appliedVoucher.discountAmount : 0)))
+  const rawSubtotal = Number(quote?.subtotal ?? subtotal)
+  const subtotalAfterProductDiscount = Math.max(0, rawSubtotal - productDiscountAmount)
+  const shippingBase = isCustomer ? rawSubtotal - discount : rawSubtotal
+  const voucherBase = rawSubtotal
+  const shippingFee = quote ? Number(quote.shippingFee) : estimateShippingFee(rawSubtotal, customerTier)
+  const total = quote ? Number(quote.totalAmount) : Math.max(0, subtotalAfterProductDiscount - voucherDiscountAmount + shippingFee)
 
   // Phân tích và tìm voucher tối ưu nhất
   const optimalAnalysis = useMemo(() => {
@@ -143,7 +175,6 @@ function OrderSummary({
 
   const { bestEligible, nextEligible } = optimalAnalysis
 
-  // Kiểm tra xem voucher hiện tại có phải là voucher tối ưu nhất chưa
   const isAppliedBest = useMemo(() => {
     if (!appliedVoucher || !bestEligible) return false
     return (
@@ -152,11 +183,22 @@ function OrderSummary({
     )
   }, [appliedVoucher, bestEligible])
 
-  // Nếu đang áp dụng 1 voucher kém hơn voucher tối ưu nhất
   const hasBetterVoucher = useMemo(() => {
     if (!appliedVoucher || !bestEligible) return false
     return Number(bestEligible.savings || 0) > Number(appliedVoucher.discountAmount || 0)
   }, [appliedVoucher, bestEligible])
+
+  const eligibleVouchers = useMemo(() => {
+    if (!voucherChoices) return availableVouchers.filter(v => Number(v.minimum_amount || 0) <= subtotal)
+    return availableVouchers.filter(v => voucherChoices[v.id]?.quote)
+      .sort((a, b) => voucherChoices[a.id].quote.totalAmount - voucherChoices[b.id].quote.totalAmount)
+  }, [availableVouchers, voucherChoices, subtotal])
+
+  const ineligibleVouchers = useMemo(() => {
+    if (!voucherChoices) return availableVouchers.filter(v => Number(v.minimum_amount || 0) > subtotal)
+    return availableVouchers.filter(v => voucherChoices[v.id]?.error)
+  }, [availableVouchers, voucherChoices, subtotal])
+  const bestVoucher = eligibleVouchers[0] || bestEligible
 
   return (
     <aside className="order-summary-panel">
@@ -166,12 +208,15 @@ function OrderSummary({
         {cartItems.length} sản phẩm
       </h3>
       <div className="order-summary-items">
-        {cartItems.map((product) => (
+        {cartItems.map((product) => {
+          const productOffer = quote?.productOffers?.find(item => String(item.productId) === String(product.id))
+          const itemDiscount = quote?.itemDiscounts?.find(item => String(item.productId) === String(product.id))
+          return (
           <div className="order-summary-item" key={product.id}>
             <div className="order-item-img-wrap">
               {product.image ? (
                 <img
-                  src={product.image}
+                  src={productImageUrl(product.image)}
                   alt={product.name}
                   onError={(e) => {
                     e.currentTarget.style.display = 'none'
@@ -192,15 +237,16 @@ function OrderSummary({
             <div className="order-item-detail">
               <span className="order-item-category">{product.category}</span>
               <p className="order-item-name">{product.name}</p>
-              <strong className="order-item-price">
-                {formatPrice(product.price * cart[product.id])}
-              </strong>
+              {itemDiscount ? <div className="item-offer-prices">
+                <del>{formatPrice(itemDiscount.originalAmount)}</del><strong>{formatPrice(itemDiscount.finalAmount)}</strong>
+                <span className="item-offer-badge">Đã áp dụng {itemDiscount.label}: −{formatPrice(itemDiscount.discountAmount)}</span>
+              </div> : <strong className="order-item-price">{formatPrice(Number(quote?.items.find(item => String(item.productId) === String(product.id))?.unitPrice ?? product.price) * cart[product.id])}</strong>}
             </div>
           </div>
-        ))}
+        )})}
       </div>
 
-      {/* Khung Áp Dụng Voucher Khách Hàng */}
+      {/* Khung Áp Dụng Voucher Khách Hàng (Tầng 2 - Tự động chọn voucher tốt nhất) */}
       <div className="order-summary-voucher-section">
         <div className="voucher-section-title-bar">
           <div className="voucher-section-title">
@@ -224,15 +270,17 @@ function OrderSummary({
           <input
             type="text"
             className="voucher-code-input"
-            placeholder="Nhập mã (VD: FUNI500K)..."
+            placeholder="Nhập mã"
+            aria-label="Mã giảm giá"
             value={voucherInput}
             onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
-            disabled={!!appliedVoucher || voucherLoading}
+            disabled={voucherLoading || promotionBusy}
           />
           {appliedVoucher ? (
             <button
               type="button"
               className="voucher-btn voucher-btn--remove"
+              disabled={promotionBusy}
               onClick={onRemoveVoucher}
             >
               Hủy
@@ -241,7 +289,7 @@ function OrderSummary({
             <button
               type="button"
               className="voucher-btn voucher-btn--apply"
-              disabled={voucherLoading || !voucherInput.trim()}
+              disabled={voucherLoading || promotionBusy || !voucherInput.trim()}
               onClick={() => onApplyVoucher()}
             >
               {voucherLoading ? 'Kiểm tra...' : 'Áp dụng'}
@@ -250,19 +298,24 @@ function OrderSummary({
         </div>
 
         {voucherError && (
-          <div className="voucher-msg-alert error">
+          <div className="voucher-msg-alert error" role="alert">
             <AlertCircle size={13} />
             <span>{voucherError}</span>
           </div>
         )}
 
-        {/* Khi đã áp dụng voucher */}
         {appliedVoucher && (
-          <div className="voucher-msg-alert success">
+          <div className="voucher-msg-alert success" role="status">
             <CheckCircle2 size={13} />
-            <span>
-              Đã giảm <strong>{formatPrice(appliedVoucher.discountAmount)}</strong> ({appliedVoucher.code})
-            </span>
+            <div className="voucher-success-content">
+              <span>
+                {appliedVoucher.isAutoApplied ? 'Đã tự động chọn ưu đãi tốt nhất: ' : 'Đã áp dụng mã: '}
+                <strong>{appliedVoucher.code}</strong> (giảm {formatPrice(voucherDiscountAmount)} cho đơn hàng).
+              </span>
+              <button type="button" className="voucher-remove-link" disabled={promotionBusy} onClick={onRemoveVoucher} title="Bỏ chọn mã này">
+                Bỏ chọn
+              </button>
+            </div>
           </div>
         )}
 
@@ -334,7 +387,6 @@ function OrderSummary({
           </div>
         )}
 
-        {/* Khi chưa có voucher đủ điều kiện nhưng có voucher tiềm năng */}
         {!appliedVoucher && !bestEligible && nextEligible && (
           <div className="voucher-suggest-box">
             <div className="suggest-info">
@@ -356,6 +408,10 @@ function OrderSummary({
             </button>
           </div>
         )}
+
+        {!appliedVoucher && (
+          <p className="voucher-selection-hint">Chưa áp dụng mã giảm giá. Nhấn “Áp dụng” hoặc “Dùng ngay” để chọn mã.</p>
+        )}
       </div>
 
       <VoucherPickerModal
@@ -370,15 +426,115 @@ function OrderSummary({
         }}
       />
 
-      <div className="order-summary-totals">
-        <div className="order-total-row">
-          <span>Tạm tính</span>
-          <span>{formatPrice(subtotal)}</span>
+      <button type="button" className="checkout-voucher-trigger" aria-haspopup="dialog" onClick={() => setVoucherPopupOpen(true)}>
+        <Tag size={18} /><span>{appliedVoucher ? 'Đổi mã / Xem tất cả voucher' : 'Xem tất cả voucher'} ({availableVouchers.length})</span><ChevronRight size={18} />
+      </button>
+      <dialog ref={voucherDialog} className="checkout-voucher-dialog checkout-voucher-list" aria-labelledby="checkout-voucher-title"
+        onClose={() => setVoucherPopupOpen(false)} onClick={event => { if (event.target === event.currentTarget) voucherDialog.current.close() }}>
+        <div className="checkout-voucher-dialog-content">
+        <header className="checkout-voucher-dialog-header">
+          <div><p className="eyebrow">ƯU ĐÃI DÀNH CHO BẠN</p><h2 id="checkout-voucher-title">Chọn voucher</h2></div>
+          <button type="button" className="checkout-voucher-close" aria-label="Đóng chọn voucher" onClick={() => voucherDialog.current.close()}><X size={22} /></button>
+        </header>
+        <p className="checkout-voucher-intro">Chọn một mã để giảm thêm trên giá sản phẩm đã ưu đãi. Mã tốt nhất được chọn tự động.</p>
+        {voucherPopupOpen && voucherError && <p role="alert" className="voucher-msg-alert error">{voucherError}</p>}
+        {voucherLoading && <p role="status">Đang kiểm tra ưu đãi phù hợp...</p>}
+        {voucherListError ? (
+          <p role="alert">{voucherListError} Bạn vẫn có thể nhập mã để kiểm tra.</p>
+        ) : !availableVouchers.length ? (
+          <p>Chưa có voucher đang hoạt động.</p>
+        ) : (
+          <div className="checkout-voucher-options">
+            {eligibleVouchers.length > 0 && (
+              <div className="checkout-voucher-group">
+                <span className="checkout-voucher-group-title">Mã đủ điều kiện ({eligibleVouchers.length})</span>
+                {eligibleVouchers.map(voucher => {
+                  const selected = appliedVoucher?.id === voucher.id
+                  const isBest = bestVoucher?.id === voucher.id
+                  return (
+                    <div className={`checkout-voucher-option ${selected ? 'selected' : ''}`} key={voucher.id}>
+                      <div className="voucher-option-info">
+                        <div className="voucher-code-line">
+                          <strong>{voucher.code}</strong>
+                          {isBest && <span className="voucher-best-badge">Ưu đãi tốt nhất</span>}
+                        </div>
+                        <p>Giảm <strong>{formatPrice(voucherChoices[voucher.id]?.quote?.voucherDiscountAmount || 0)}</strong> cho đơn này</p>
+                        <p>Đơn từ {formatPrice(Number(voucher.minimum_amount || 0))}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="suggest-apply-btn"
+                        disabled={selected || voucherLoading || promotionBusy || !quote || !!quoteError}
+                        aria-label={selected ? `Đang dùng ${voucher.code}` : `Chọn voucher ${voucher.code}`}
+                        onClick={async () => { if (await onQuickApply(voucher)) voucherDialog.current.close() }}
+                      >
+                        {selected ? 'Đang dùng' : 'Chọn mã'}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+            {ineligibleVouchers.length > 0 && (
+              <div className="checkout-voucher-group ineligible-group">
+                <span className="checkout-voucher-group-title">Chưa đủ điều kiện ({ineligibleVouchers.length})</span>
+                {ineligibleVouchers.map(voucher => {
+                  const missing = Math.max(0, Number(voucher.minimum_amount || 0) - voucherBase)
+                  const type = voucher.voucher_type || 'ORDER'
+                  return (
+                    <div className="checkout-voucher-option disabled" key={voucher.id}>
+                      <div className="voucher-option-info">
+                        <strong>{voucher.code}</strong>
+                        <p>Giảm {voucher.discount_percent}%{Number(voucher.maximum_discount) > 0 ? `, tối đa ${formatPrice(voucher.maximum_discount)}` : ''}</p>
+                        <p className="voucher-reason-note">
+                          {voucherChoices[voucher.id]?.error || (missing > 0
+                            ? `Đơn từ ${formatPrice(Number(voucher.minimum_amount || 0))} · Mua thêm ${formatPrice(missing)} để áp dụng`
+                            : type === 'VIP'
+                            ? `Chỉ áp dụng cho hạng ${VIP_TIER_LABELS[voucher.customer_tier] || ''}`
+                            : 'Giỏ hàng không có sản phẩm áp dụng')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="suggest-apply-btn"
+                        disabled
+                        aria-label={`Chọn voucher ${voucher.code}`}
+                      >
+                        Chưa đủ điều kiện
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+        <footer className="checkout-voucher-dialog-footer"><button type="button" onClick={() => voucherDialog.current.close()}>Xong</button></footer>
         </div>
-        {appliedVoucher && (
-          <div className="order-total-row order-discount-row">
-            <span>Giảm giá Voucher ({appliedVoucher.code})</span>
-            <span className="order-discount-text">-{formatPrice(appliedVoucher.discountAmount)}</span>
+      </dialog>
+
+      <div className="order-summary-totals">
+        {!quote && !quoteError && <p role="status">Đang tính ưu đãi và tổng thanh toán...</p>}
+        {quoteError && <p role="alert">{quoteError} <button type="button" onClick={onRetryQuote}>Thử lại</button></p>}
+        <div className="order-total-row">
+          <span>Tạm tính (đã bao gồm ưu đãi sản phẩm)</span>
+          <span>{formatPrice(subtotalAfterProductDiscount)}</span>
+        </div>
+        {productDiscountAmount > 0 && (
+          <div className="order-total-row order-discount-row order-product-discount">
+            <span>Ưu đãi sản phẩm (Tầng 1)</span>
+            <span className="order-discount-text">−{formatPrice(productDiscountAmount)}</span>
+          </div>
+        )}
+        {appliedVoucher && quote?.voucherId === appliedVoucher.id && voucherDiscountAmount > 0 && (
+          <div className="order-total-row order-discount-row order-voucher-discount">
+            <span>
+              <span>Voucher {quote.voucherCode}</span>
+              <small className="suggest-program-name">
+                {appliedVoucher.isAutoApplied ? 'Đã tự động chọn ưu đãi tốt nhất' : `Giảm ${appliedVoucher.discountPercent}% cho đơn hàng`}
+              </small>
+            </span>
+            <span className="order-discount-text">−{formatPrice(voucherDiscountAmount)}</span>
           </div>
         )}
         <div className="order-total-row">
@@ -391,9 +547,9 @@ function OrderSummary({
             )}
           </span>
         </div>
-        {shippingFee > 0 && (
+        {shippingFee > 0 && shippingBase < FREE_SHIP_THRESHOLD && (
           <p className="order-freeship-hint">
-            Mua thêm {formatPrice(FREE_SHIP_THRESHOLD - subtotal)} để được miễn phí giao hàng
+            Còn thiếu {formatPrice(FREE_SHIP_THRESHOLD - shippingBase)} tiền hàng{isCustomer && ' sau ưu đãi'} để được miễn phí giao hàng
           </p>
         )}
         <div className="order-total-row order-grand-total">
@@ -415,9 +571,11 @@ function OrderSummary({
   )
 }
 
+// Điều phối thông tin nhận, báo giá, đặt COD và theo dõi kết quả.
 export default function OrderReviewPage({
   cartItems,
   cart,
+  cartExpiresAt,
   subtotal,
   currentUser,
   catalogProducts = [],
@@ -427,14 +585,14 @@ export default function OrderReviewPage({
   onReorder = null,
   onOpenMyOrders = null,
 }) {
-  const shippingFee = subtotal >= FREE_SHIP_THRESHOLD ? 0 : SHIPPING_FEE
+  const shippingFee = estimateShippingFee(subtotal, currentUser?.customerTier)
   const total = subtotal + shippingFee
 
-  const [checkoutDraft] = useState(() => initialOrder ? null : loadCheckoutDraft(currentUser?.customerId))
-  const [step, setStep] = useState(() => (initialOrder ? 3 : checkoutDraft?.step || 1))
+  const [step, setStep] = useState(initialOrder ? 3 : 1)
   const [orderSnapshot, setOrderSnapshot] = useState(initialOrder)
   const [liveStatus, setLiveStatus] = useState(initialOrder?.status || 'PENDING')
   const [isRefreshingStatus, setIsRefreshingStatus] = useState(false)
+  const statusRequest = useRef(null)
 
   // Đồng bộ khi initialOrder thay đổi từ component cha (App.jsx fetch live order)
   useEffect(() => {
@@ -455,11 +613,13 @@ export default function OrderReviewPage({
   // Hàm tự động gọi backend lấy trạng thái duyệt đơn mới nhất
   const handleRefreshStatus = async () => {
     const orderKey = orderSnapshot?.orderNumber || orderSnapshot?.id || initialOrder?.orderNumber || initialOrder?.id
-    if (!orderKey) return
+    if (!orderKey || statusRequest.current) return
+    const controller = new AbortController()
+    statusRequest.current = controller
     setIsRefreshingStatus(true)
     try {
-      const { order, error } = await fetchOrderById(orderKey)
-      if (order && !error && order.status) {
+      const { order, error } = await fetchOrderById(orderKey, orderSnapshot?.guestToken || initialOrder?.guestToken, controller.signal)
+      if (!controller.signal.aborted && order && !error && order.status) {
         setLiveStatus(order.status)
         setOrderSnapshot((prev) => ({
           ...(prev || {}),
@@ -472,26 +632,31 @@ export default function OrderReviewPage({
     } catch (e) {
       console.warn('Lỗi làm mới trạng thái đơn hàng:', e)
     } finally {
-      setIsRefreshingStatus(false)
+      if (statusRequest.current === controller) statusRequest.current = null
+      if (!controller.signal.aborted) setIsRefreshingStatus(false)
     }
   }
 
   // Tự động kiểm tra và cập nhật trạng thái liên tục theo thời gian thực (Polling mỗi 3.5s)
   useEffect(() => {
-    if (step !== 3) return
+    if (step !== 3 || ['COMPLETED', 'CANCELLED'].includes(liveStatus)) return
     const orderKey = orderSnapshot?.orderNumber || orderSnapshot?.id || initialOrder?.orderNumber || initialOrder?.id
     if (!orderKey) return
 
     // Kiểm tra ngay lập tức
-    handleRefreshStatus()
+    if (!document.hidden) handleRefreshStatus()
 
     // Cập nhật liên tục mỗi 3.5 giây để nhận ngay trạng thái Duyệt từ Admin mà không cần tải lại trang
     const interval = setInterval(() => {
-      handleRefreshStatus()
+      if (!document.hidden) handleRefreshStatus()
     }, 3500)
 
-    return () => clearInterval(interval)
-  }, [step, orderSnapshot?.orderNumber, orderSnapshot?.id, initialOrder?.orderNumber, initialOrder?.id])
+    return () => {
+      clearInterval(interval)
+      statusRequest.current?.abort()
+      statusRequest.current = null
+    }
+  }, [step, liveStatus, orderSnapshot?.orderNumber, orderSnapshot?.id, initialOrder?.orderNumber, initialOrder?.id])
 
   const [orderNumber] = useState(
     () =>
@@ -500,7 +665,6 @@ export default function OrderReviewPage({
   )
 
   const [useDefaultAccountInfo, setUseDefaultAccountInfo] = useState(() => {
-    if (checkoutDraft) return checkoutDraft.useDefaultAccountInfo
     return Boolean(currentUser && (currentUser.fullName || currentUser.phone || currentUser.address))
   })
 
@@ -513,22 +677,14 @@ export default function OrderReviewPage({
       ward: initialOrder?.shippingInfo?.ward || savedAddress.ward,
       district: initialOrder?.shippingInfo?.district || savedAddress.district,
       city: initialOrder?.shippingInfo?.city || savedAddress.city,
-      ...checkoutDraft?.form,
     }
   })
-
-  useEffect(() => {
-    if (step === 3) {
-      clearCheckoutDraft(currentUser?.customerId)
-    } else {
-      saveCheckoutDraft(currentUser?.customerId, { form, step, useDefaultAccountInfo })
-    }
-  }, [currentUser?.customerId, form, step, useDefaultAccountInfo])
 
   const provinces = useMemo(() => getAllProvinces(), [])
   const districts = useMemo(() => getDistricts(form.city), [form.city])
   const wards = useMemo(() => getWards(form.city, form.district), [form.city, form.district])
 
+  // Đặt lại cấp địa chỉ thấp hơn khi đổi tỉnh hoặc thành phố.
   function handleCitySelect(e) {
     const selectedCity = e.target.value
     setForm((prev) => ({
@@ -540,6 +696,7 @@ export default function OrderReviewPage({
     if (errors.city) setErrors((prev) => ({ ...prev, city: '' }))
   }
 
+  // Đặt lại phường hoặc xã khi đổi quận hoặc huyện.
   function handleDistrictSelect(e) {
     const selectedDistrict = e.target.value
     setForm((prev) => ({
@@ -550,6 +707,7 @@ export default function OrderReviewPage({
     if (errors.district) setErrors((prev) => ({ ...prev, district: '' }))
   }
 
+  // Cập nhật phường hoặc xã cho địa chỉ nhận hàng.
   function handleWardSelect(e) {
     const selectedWard = e.target.value
     setForm((prev) => ({
@@ -558,6 +716,7 @@ export default function OrderReviewPage({
     }))
   }
 
+  // Điền lại thông tin giao hàng từ hồ sơ khi khách chọn dùng mặc định.
   function handleToggleDefaultInfo(checked) {
     setUseDefaultAccountInfo(checked)
     if (checked && currentUser) {
@@ -598,23 +757,100 @@ export default function OrderReviewPage({
 
   // State quản lý Voucher áp dụng cho đơn hàng
   const [appliedVoucher, setAppliedVoucher] = useState(null)
+  const [userDismissedVoucher, setUserDismissedVoucher] = useState(false)
+  const [preferProductDiscounts, setPreferProductDiscounts] = useState(true)
+  const [promotionNotice, setPromotionNotice] = useState('')
+  const voucherVersion = useRef(0)
+  const [quoteState, setQuoteState] = useState({})
+  const [quoteAttempt, setQuoteAttempt] = useState(0)
+  const quoteKey = JSON.stringify({
+    customerId: currentUser?.customerId ?? null,
+    items: cartItems.map(p => ({ productId: Number(p.id), quantity: cart[p.id], unitPrice: p.price })),
+    voucherId: appliedVoucher?.id ?? null,
+    preferProductDiscounts,
+  })
+  const quote = quoteState.key === quoteKey ? quoteState.quote : null
+  const quoteError = quoteState.key === quoteKey ? quoteState.error : ''
+  const showingOrder = step === 3
+
+  useEffect(() => {
+    if (showingOrder) return
+    const controller = new AbortController()
+    const { items, voucherId, preferProductDiscounts: productOnly } = JSON.parse(quoteKey)
+    setQuoteState({ key: quoteKey })
+    // Báo giá từ backend được dùng để hiển thị tiền và xác nhận ở lần gửi đơn chính thức.
+    previewOrder(items, voucherId, controller.signal, productOnly).then(result => {
+      if (!controller.signal.aborted) setQuoteState({ key: quoteKey, quote: result })
+    }).catch(error => {
+      if (!controller.signal.aborted) setQuoteState({ key: quoteKey, error: error.message || 'Không thể tính tổng đơn hàng.' })
+    })
+    return () => controller.abort()
+  }, [quoteKey, quoteAttempt, showingOrder])
   const [voucherInput, setVoucherInput] = useState('')
   const [voucherError, setVoucherError] = useState('')
   const [voucherLoading, setVoucherLoading] = useState(false)
   const [availableVouchers, setAvailableVouchers] = useState([])
+  const [voucherListError, setVoucherListError] = useState('')
+  const [loadingVoucherList, setLoadingVoucherList] = useState(true)
+  const [voucherChoices, setVoucherChoices] = useState({})
+  const [checkingVouchers, setCheckingVouchers] = useState(false)
+  const voucherItemsKey = JSON.stringify(JSON.parse(quoteKey).items)
+  const manualVoucherSelected = !!appliedVoucher && !appliedVoucher.isAutoApplied
+
+  useEffect(() => {
+    if (showingOrder) return
+    const controller = new AbortController()
+    setVoucherChoices({})
+    setCheckingVouchers(true)
+    const options = currentUser?.customerId && availableVouchers.length ? [null, ...availableVouchers] : availableVouchers
+    Promise.all(options.map(async voucher => {
+      const id = voucher?.id ?? 'productPrice'
+      try {
+        const quote = await previewOrder(JSON.parse(voucherItemsKey), voucher?.id ?? null, controller.signal, true)
+        return [id, { quote }]
+      } catch (error) {
+        return [id, { error: error.message }]
+      }
+    })).then(entries => {
+      if (!controller.signal.aborted) {
+        setVoucherChoices(Object.fromEntries(entries))
+        setCheckingVouchers(false)
+      }
+    })
+    return () => controller.abort()
+  }, [voucherItemsKey, availableVouchers, currentUser?.customerId, showingOrder, quoteAttempt])
+
+  useEffect(() => {
+    if (checkingVouchers || userDismissedVoucher || manualVoucherSelected || showingOrder) return
+    const productPrice = voucherChoices.productPrice?.quote?.totalAmount
+    const best = availableVouchers.reduce((best, voucher) => {
+      const choice = voucherChoices[voucher.id]?.quote
+      if (!choice?.voucherDiscountAmount) return best
+      const bestTotal = voucherChoices[best?.id]?.quote?.totalAmount ?? productPrice ?? Infinity
+      return choice.totalAmount < bestTotal ? voucher : best
+    }, null)
+    if (best?.id === appliedVoucher?.id) return
+    setAppliedVoucher(best ? { id: best.id, code: best.code, discountPercent: best.discount_percent, isAutoApplied: true } : null)
+    setVoucherInput(best?.code || '')
+  }, [voucherChoices, checkingVouchers, availableVouchers, userDismissedVoucher, manualVoucherSelected, showingOrder, appliedVoucher?.id])
 
   // Tải danh sách voucher đang hoạt động từ backend
   useEffect(() => {
     let isMounted = true
+    // Lấy các voucher khả dụng để khách chọn trước khi xác nhận.
     async function loadVouchers() {
       try {
         const res = await fetchActiveVouchers()
         const list = res?.vouchers || (Array.isArray(res) ? res : [])
         if (isMounted) {
           setAvailableVouchers(list)
+          setVoucherListError(res?.error || '')
         }
       } catch (err) {
         console.error('Failed to load active vouchers', err)
+        if (isMounted) setVoucherListError('Không thể tải danh sách voucher.')
+      } finally {
+        if (isMounted) setLoadingVoucherList(false)
       }
     }
     loadVouchers()
@@ -623,6 +859,12 @@ export default function OrderReviewPage({
     }
   }, [])
 
+  useEffect(() => {
+    voucherVersion.current++
+    setVoucherLoading(false)
+    return () => { voucherVersion.current++ }
+  }, [cart])
+
   // Xử lý áp dụng voucher
   async function handleApplyVoucher(codeToApply) {
     const code = (typeof codeToApply === 'string' ? codeToApply : voucherInput).trim().toUpperCase()
@@ -630,32 +872,58 @@ export default function OrderReviewPage({
       setVoucherError('Vui lòng nhập mã voucher')
       return
     }
+    setPromotionNotice('')
+    const version = ++voucherVersion.current
     setVoucherLoading(true)
     setVoucherError('')
     try {
-      const res = await validateVoucherApi({ code, subtotal })
+      const res = await validateVoucherApi({ code, subtotal: quote?.subtotal ?? subtotal, items: JSON.parse(quoteKey).items })
+      if (version !== voucherVersion.current) return
       if (!res.valid) {
         setVoucherError(res.error || 'Mã giảm giá không hợp lệ')
-        setAppliedVoucher(null)
       } else {
+        await previewOrder(JSON.parse(quoteKey).items, res.voucherId, undefined, true)
+        if (version !== voucherVersion.current) return false
+        setPreferProductDiscounts(true)
+        setUserDismissedVoucher(false)
+        setPromotionNotice('')
         setAppliedVoucher({
           id: res.voucherId,
           code: res.code || code,
           discountAmount: res.discountAmount,
-          programName: res.programName,
+          discountPercent: res.discountPercent,
+          isAutoApplied: false,
         })
         setVoucherInput(res.code || code)
         setVoucherError('')
+        return true
       }
     } catch (err) {
-      setVoucherError('Lỗi kiểm tra voucher, vui lòng thử lại.')
+      if (version === voucherVersion.current) setVoucherError(err.message || 'Lỗi kiểm tra voucher, vui lòng thử lại.')
     } finally {
-      setVoucherLoading(false)
+      if (version === voucherVersion.current) setVoucherLoading(false)
     }
   }
 
   // Xử lý gỡ voucher
+  function handleUseProductDiscount() {
+    setUserDismissedVoucher(true)
+    voucherVersion.current++
+    setVoucherLoading(false)
+    setAppliedVoucher(null)
+    setPreferProductDiscounts(true)
+    setVoucherInput('')
+    setVoucherError('')
+    setPromotionNotice('product')
+  }
+
+  // Gỡ voucher đang dùng và yêu cầu tính lại tiền.
   function handleRemoveVoucher() {
+    setUserDismissedVoucher(true)
+    setPreferProductDiscounts(true)
+    setPromotionNotice('')
+    voucherVersion.current++
+    setVoucherLoading(false)
     setAppliedVoucher(null)
     setVoucherInput('')
     setVoucherError('')
@@ -664,9 +932,10 @@ export default function OrderReviewPage({
   // Áp dụng nhanh từ gợi ý
   function handleQuickApply(voucher) {
     if (!voucher) return
-    handleApplyVoucher(voucher.code)
+    return handleApplyVoucher(voucher.code)
   }
 
+  // Đóng màn checkout và cập nhật trạng thái thông qua component cha.
   function handleClose() {
     if (window.location.pathname.includes('/order-success')) {
       window.history.pushState({}, '', window.location.origin + '/')
@@ -674,6 +943,7 @@ export default function OrderReviewPage({
     onClose?.()
   }
 
+  // Sao chép thông tin được chọn để khách có thể lưu hoặc chia sẻ.
   function handleCopyCode(code) {
     if (!code) return
     if (navigator?.clipboard?.writeText) {
@@ -688,6 +958,7 @@ export default function OrderReviewPage({
     }
   }
 
+  // Đổi trạng thái đơn đang hiển thị sau khi API hủy thành công.
   function handleOrderCancelled() {
     setPendingCancelOrder(null)
     setCancelSuccessMsg('Đã hủy đơn hàng thành công theo yêu cầu của bạn.')
@@ -695,6 +966,7 @@ export default function OrderReviewPage({
     setLiveStatus('CANCELLED')
   }
 
+  // Chuyển các dòng đơn cũ về luồng mua lại của App.
   function handleReorderClick(itemsToReorder) {
     if (onReorder) {
       onReorder(itemsToReorder)
@@ -703,6 +975,7 @@ export default function OrderReviewPage({
   }
 
   useEffect(() => {
+    // Đóng kết quả đơn nếu khách đã quay về đường dẫn khác.
     function handlePopState() {
       if (!window.location.pathname.includes('/order-success') && step === 3) {
         onClose?.()
@@ -712,12 +985,14 @@ export default function OrderReviewPage({
     return () => window.removeEventListener('popstate', handlePopState)
   }, [step, onClose])
 
+  // Cập nhật trường nhận hàng và xóa lỗi cũ của trường đang nhập.
   function handleFormChange(e) {
     const { name, value } = e.target
     setForm((prev) => ({ ...prev, [name]: value }))
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: '' }))
   }
 
+  // Kiểm tra họ tên, điện thoại và các cấp địa chỉ trước khi gửi đơn.
   function validateShipping() {
     const newErrors = {}
     if (!form.fullName.trim()) newErrors.fullName = 'Vui lòng nhập họ và tên'
@@ -730,6 +1005,7 @@ export default function OrderReviewPage({
     return newErrors
   }
 
+  // Chỉ chuyển bước khi thông tin cần thiết ở bước hiện tại hợp lệ.
   function handleNextStep() {
     if (step === 1) {
       const errs = validateShipping()
@@ -741,92 +1017,140 @@ export default function OrderReviewPage({
     setStep((s) => s + 1)
   }
 
+  const checkoutAttempt = useRef(null)
+  const submittingRef = useRef(false)
+  const [unconfirmedOrder, setUnconfirmedOrder] = useState(null)
+
+  // Gửi giỏ và báo giá đã xác nhận với checkoutKey để có thể thử lại an toàn.
   async function handlePlaceOrder() {
-    if (submitting) return
-    if (!currentUser?.customerId || cartItems.length === 0) {
-      setSubmitError('Vui lòng đăng nhập và thêm sản phẩm vào giỏ trước khi đặt hàng.')
-      return
+    if (submittingRef.current || submitting) return
+    let attempt = unconfirmedOrder
+    if (!attempt) {
+      if (loadingVoucherList || checkingVouchers || voucherLoading) return
+      if (!quote) {
+        setSubmitError(quoteError || 'Vui lòng chờ tính tổng thanh toán.')
+        return
+      }
+      if (Date.now() >= cartExpiresAt) {
+        setSubmitError(`Giỏ hàng đã hết hạn sau ${CART_TIMEOUT_MS / 60000} phút không cập nhật. Vui lòng chọn lại sản phẩm.`)
+        return
+      }
+      if (cartItems.length === 0) {
+        setSubmitError('Vui lòng thêm sản phẩm vào giỏ trước khi đặt hàng.')
+        return
+      }
+      const shippingErrors = validateShipping()
+      if (Object.keys(shippingErrors).length > 0) {
+        setErrors(shippingErrors)
+        setStep(1)
+        return
+      }
+
+      // Dùng lại khóa của cùng giỏ khi chưa xác định được kết quả lần gửi trước.
+      const scope = `${currentUser?.customerId ?? 'guest'}:${cartExpiresAt}`
+      let key = checkoutAttempt.current?.scope === scope ? checkoutAttempt.current.key : null
+      if (!key) {
+        try {
+          const saved = JSON.parse(sessionStorage.getItem('furniture_checkout_attempt'))
+          if (saved?.scope === scope) key = saved.key
+        } catch { /* Keep checkout available when storage is blocked. */ }
+      }
+      if (!key) key = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')
+      checkoutAttempt.current = { scope, key }
+      try { sessionStorage.setItem('furniture_checkout_attempt', JSON.stringify(checkoutAttempt.current)) } catch { /* Keep the in-memory key. */ }
+
+      attempt = {
+        products: cartItems,
+        payload: {
+          customerId: currentUser?.customerId || null,
+          userId: currentUser?.userId || null,
+          fullName: form.fullName.trim(),
+          phone: form.phone.trim(),
+          address: form.address.trim(),
+          ward: form.ward.trim(),
+          district: form.district.trim(),
+          city: form.city.trim(),
+          totalAmount: Number(quote.totalAmount),
+          checkoutKey: key,
+          voucherId: appliedVoucher?.id || null,
+          preferProductDiscounts,
+          discountAmount: Number(quote.discountAmount),
+          paymentMethod: selectedPaymentMethod === 'banking' ? 'BANK_TRANSFER' : 'COD',
+          items: cartItems.map(product => ({
+            productId: Number(product.id),
+            quantity: cart[product.id],
+            unitPrice: product.price,
+          })),
+        },
+      }
     }
-    const shippingErrors = validateShipping()
-    if (Object.keys(shippingErrors).length > 0) {
-      setErrors(shippingErrors)
-      setStep(1)
-      return
-    }
+
+    submittingRef.current = true
     setSubmitting(true)
     setSubmitError('')
 
-    const discountAmount = appliedVoucher ? Number(appliedVoucher.discountAmount || 0) : 0
-    const fee = subtotal >= FREE_SHIP_THRESHOLD ? 0 : SHIPPING_FEE
-    const finalTotal = Math.max(0, subtotal - discountAmount + fee)
+    const { payload } = attempt
+    const { order: backendOrder, error: apiError, status } = await createOrder(payload)
 
-    // Chuẩn bị danh sách sản phẩm gửi lên backend
-    const payloadItems = cartItems.map((p) => ({
-      productId: Number(p.id),
-      quantity: cart[p.id] || 1,
-      unitPrice: p.price,
-    }))
-
-    // Gửi request tới backend Spring Boot để lưu vào Supabase PostgreSQL
-    const chosenPaymentMethodObj = PAYMENT_METHODS.find((p) => p.id === selectedPaymentMethod) || PAYMENT_METHODS[0]
-    const { order: backendOrder, error: apiError } = await createOrder({
-      customerId: currentUser?.customerId || null,
-      userId: currentUser?.userId || null,
-      fullName: form.fullName.trim(),
-      phone: form.phone.trim(),
-      address: form.address.trim(),
-      ward: form.ward.trim(),
-      district: form.district.trim(),
-      city: form.city.trim(),
-      totalAmount: finalTotal,
-      voucherId: appliedVoucher?.id || null,
-      discountAmount: discountAmount,
-      items: payloadItems,
-      paymentMethod: selectedPaymentMethod === 'banking' ? 'BANK_TRANSFER' : 'COD',
-    })
-
+    submittingRef.current = false
     setSubmitting(false)
 
     if (apiError) {
-      setSubmitError(apiError)
+      // | status >= 500|Lỗi kết nối hoặc máy chủ có thể xảy ra sau khi đơn đã lưu, nên giữ lần gửi để thử lại.
+      const unconfirmed = !status || status >= 500
+      setUnconfirmedOrder(unconfirmed ? attempt : null)
+      if (status === 409) {
+        setQuoteState({})
+        setQuoteAttempt(value => value + 1)
+      }
+      setSubmitError(unconfirmed ? 'Chưa xác nhận được kết quả đặt hàng. Bấm Kiểm tra lại đơn để tiếp tục lần đặt này.' : apiError)
       return
     }
+    setUnconfirmedOrder(null)
+    checkoutAttempt.current = null
+    try { sessionStorage.removeItem('furniture_checkout_attempt') } catch { /* The cart is cleared after success. */ }
 
     const assignedOrderNumber = backendOrder?.orderCode || orderNumber
 
+    // Dùng tiền và số lượng backend trả về để hiển thị đơn đã chốt.
     const currentOrderSnapshot = {
-      customerId: currentUser.customerId,
-      userId: currentUser.userId,
+      customerId: payload.customerId,
+      userId: payload.userId,
+      guestToken: backendOrder.guestToken,
       orderNumber: assignedOrderNumber,
       orderId: backendOrder?.orderId || null,
       id: backendOrder?.orderId || null,
-      items: cartItems.map((p) => ({
-        id: p.id,
-        name: p.name,
-        category: p.category,
-        price: p.price,
-        image: p.image,
-        quantity: cart[p.id] || 1,
-        lineTotal: p.price * (cart[p.id] || 1),
-      })),
-      subtotal,
-      discountAmount,
-      appliedVoucher: appliedVoucher ? {
-        id: appliedVoucher.id,
-        code: appliedVoucher.code,
-        discountAmount: appliedVoucher.discountAmount,
-        programName: appliedVoucher.programName,
+      items: attempt.products.map((p) => {
+        const saved = backendOrder.items.find((item) => String(item.productId) === String(p.id))
+        const price = Number(saved.unitPrice)
+        return {
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          price,
+          image: p.image,
+          quantity: saved.quantity,
+          lineTotal: price * saved.quantity,
+        }
+      }),
+      subtotal: Number(backendOrder.subtotal),
+      discountAmount: Number(backendOrder.discountAmount),
+      discountLabel: backendOrder.discountLabel,
+      appliedVoucher: backendOrder.voucherId ? {
+        id: backendOrder.voucherId,
+        code: backendOrder.voucherCode,
+        discountAmount: Number(backendOrder.discountAmount),
       } : null,
-      shippingFee: fee,
-      total: finalTotal,
+      shippingFee: Number(backendOrder.shippingFee),
+      total: Number(backendOrder.totalAmount),
       status: 'PENDING',
       shippingInfo: {
-        fullName: form.fullName.trim(),
-        phone: form.phone.trim(),
-        address: form.address.trim(),
-        ward: form.ward.trim(),
-        district: form.district.trim(),
-        city: form.city.trim(),
+        fullName: payload.fullName,
+        phone: payload.phone,
+        address: payload.address,
+        ward: payload.ward,
+        district: payload.district,
+        city: payload.city,
       },
       paymentMethod: chosenPaymentMethodObj,
       orderDate: new Date().toISOString(),
@@ -835,19 +1159,8 @@ export default function OrderReviewPage({
     setOrderSnapshot(currentOrderSnapshot)
     setStep(3)
 
-    // Lưu vào localStorage để hỗ trợ xem lại và refresh
-    try {
-      localStorage.setItem('funi_last_order', JSON.stringify(currentOrderSnapshot));
-      localStorage.setItem('nep_last_order', JSON.stringify(currentOrderSnapshot));
-    } catch (e) {
-      console.warn('Could not save order snapshot to localStorage', e)
-    }
-
-    // Lưu ngay vào danh sách Đơn mua của tôi (Shopee history)
-    saveOrderToLocalHistory(currentOrderSnapshot)
-
-    // Cập nhật browser URL
-    const orderUrl = `/order-success?id=${assignedOrderNumber}`
+    // Keep the guest access token out of navigation history.
+    const orderUrl = getOrderUrl({ orderNumber: assignedOrderNumber })
     window.history.pushState({ orderId: assignedOrderNumber }, '', orderUrl)
 
     onOrderSuccess?.(currentOrderSnapshot)
@@ -878,6 +1191,7 @@ export default function OrderReviewPage({
       20: 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=600&q=80',
     }
 
+    // Tìm ảnh sản phẩm theo dữ liệu đơn, danh mục hoặc ảnh dự phòng.
     const resolveProductImg = (it) => {
       if (!it) return ''
 
@@ -891,7 +1205,7 @@ export default function OrderReviewPage({
           trimmed.startsWith('/') ||
           trimmed.startsWith('data:')
         ) {
-          return trimmed
+          return productImageUrl(trimmed)
         }
       }
 
@@ -970,13 +1284,12 @@ export default function OrderReviewPage({
       appliedVoucher?.code ||
       ''
 
-    const activeShippingFee = currentOrder.shippingFee !== undefined
-      ? currentOrder.shippingFee
-      : (activeSubtotal >= FREE_SHIP_THRESHOLD ? 0 : SHIPPING_FEE)
+    const recordedTotal = currentOrder.total_amount ?? currentOrder.total
+    const activeShippingFee = currentOrder.shippingFee ?? (recordedTotal == null ? shippingFee
+      : Math.max(0, Math.round((Number(recordedTotal) - activeSubtotal + activeDiscountAmount) * 100) / 100))
 
     const activeTotal = Number(
-      currentOrder.total_amount ??
-      (currentOrder.total ?? Math.max(0, activeSubtotal - activeDiscountAmount + activeShippingFee))
+      recordedTotal ?? Math.max(0, activeSubtotal - activeDiscountAmount + activeShippingFee)
     )
 
     const {
@@ -1111,6 +1424,17 @@ export default function OrderReviewPage({
 
             <OrderShippingInfo order={{ ...currentOrder, status: activeStatus }} />
 
+            {currentOrder.guestToken && (
+              <div className="order-success-card">
+                <p>Bạn đã đặt hàng không cần tài khoản. Hãy lưu liên kết để xem trạng thái hoặc hủy đơn khi còn chờ duyệt.</p>
+                <button type="button" className="order-btn-view-history"
+                  onClick={() => handleCopyCode(`${window.location.origin}${getOrderUrl(currentOrder)}`)}>
+                  <Copy size={16} /> {copied ? 'Đã sao chép' : 'Sao chép liên kết đơn hàng'}
+                </button>
+                <p>Chỉ chia sẻ liên kết này với người bạn tin tưởng vì liên kết cho phép xem thông tin đơn hàng.</p>
+              </div>
+            )}
+
             {/* Layout 2 cột sang trọng */}
             <div className="order-success-grid-layout">
               {/* CỘT TRÁI: Danh sách sản phẩm & Tổng tiền */}
@@ -1126,7 +1450,7 @@ export default function OrderReviewPage({
                       <div className="order-success-item-thumb">
                         {item.image ? (
                           <img
-                            src={item.image}
+                            src={productImageUrl(item.image)}
                             alt={item.name}
                             onError={(e) => {
                               e.currentTarget.style.display = 'none'
@@ -1168,7 +1492,7 @@ export default function OrderReviewPage({
                     <div className="breakdown-line discount-line">
                       <span className="order-success-voucher-label">
                         <Tag size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                        Giảm giá voucher {activeVoucherCode ? `(${activeVoucherCode})` : ''}
+                        {currentOrder.discountLabel || currentOrder.discount_label || (activeVoucherCode ? `Voucher ${activeVoucherCode}` : 'Ưu đãi')}
                       </span>
                       <strong className="order-success-voucher-discount">
                         -{formatPrice(activeDiscountAmount)}
@@ -1222,7 +1546,7 @@ export default function OrderReviewPage({
                     </div>
                     <div className="info-detail-row">
                       <span className="info-label">Thời gian giao:</span>
-                      <span className="info-val green-text">Dự kiến 2 - 4 ngày làm việc</span>
+                      <span className="info-val">{activeStatus === 'PENDING' ? 'Cửa hàng xác nhận sau khi duyệt đơn' : 'Xem trạng thái giao hàng của đơn'}</span>
                     </div>
                   </div>
                 </div>
@@ -1362,7 +1686,7 @@ export default function OrderReviewPage({
                   <XCircle size={16} /> Hủy đơn hàng
                 </button>
               )}
-              {onOpenMyOrders && (
+              {currentUser?.customerId && onOpenMyOrders && (
                 <button
                   type="button"
                   className="order-btn-view-history"
@@ -1429,8 +1753,15 @@ export default function OrderReviewPage({
 
         <div className="order-page-body">
           <div className="order-form-area">
+            <div className="cart-expiry-notice order-expiry-notice" role="status">
+              <Clock size={18} aria-hidden="true" />
+              <div><strong>Lưu ý về giỏ hàng</strong><p>
+              {cartItems.length === 0 ? 'Giỏ hàng đang trống hoặc đã hết hạn. Vui lòng quay lại và chọn lại sản phẩm.'
+                : `Giỏ hàng tự xóa sau ${CART_TIMEOUT_MS / 60000} phút không thêm hàng hoặc đổi số lượng. Nhập thông tin giao hàng không gia hạn giỏ.`}
+              </p></div>
+            </div>
             {step === 1 && (
-              <section className="order-form-section" aria-label="Thông tin giao hàng">
+              <section className="order-form-section order-shipping-section" aria-label="Thông tin giao hàng">
                 <div className="order-section-heading">
                   <Truck size={18} strokeWidth={1.6} />
                   <div>
@@ -1439,6 +1770,7 @@ export default function OrderReviewPage({
                   </div>
                 </div>
 
+                {!currentUser && <p className="order-guest-note"><ShieldCheck size={18} aria-hidden="true" /><span>Mua hàng không cần đăng nhập. Điền thông tin nhận hàng để tiếp tục.</span></p>}
                 {currentUser && (
                   <div className="order-use-default-box">
                     <label className="order-use-default-label">
@@ -1460,7 +1792,7 @@ export default function OrderReviewPage({
                 )}
 
                 <div className="order-form-grid">
-                  <div className={`order-field order-field-full ${errors.fullName ? 'has-error' : ''}`}>
+                  <div className={`order-field ${errors.fullName ? 'has-error' : ''}`}>
                     <label htmlFor="ord-fullName">
                       <User size={12} /> Họ và tên người nhận <i>*</i>
                     </label>
@@ -1470,7 +1802,7 @@ export default function OrderReviewPage({
                       value={form.fullName}
                       onChange={handleFormChange}
                       placeholder="Nguyễn Văn A"
-                      autoComplete="name"
+                      autoComplete="off"
                     />
                     {errors.fullName && <span className="order-field-error">{errors.fullName}</span>}
                   </div>
@@ -1485,13 +1817,13 @@ export default function OrderReviewPage({
                       value={form.phone}
                       onChange={handleFormChange}
                       placeholder="0901 234 567"
-                      autoComplete="tel"
+                      autoComplete="off"
                       inputMode="tel"
                     />
                     {errors.phone && <span className="order-field-error">{errors.phone}</span>}
                   </div>
 
-                  <div className={`order-field ${errors.city ? 'has-error' : ''}`}>
+                  <div className={`order-field order-field-full ${errors.city ? 'has-error' : ''}`}>
                     <label htmlFor="ord-city">
                       <MapPin size={12} /> Tỉnh / Thành phố <i>*</i>
                     </label>
@@ -1582,7 +1914,7 @@ export default function OrderReviewPage({
                       value={form.address}
                       onChange={handleFormChange}
                       placeholder="VD: 123 Nguyễn Thị Minh Khai, Tòa nhà Bitexco..."
-                      autoComplete="street-address"
+                      autoComplete="off"
                     />
                     {errors.address && <span className="order-field-error">{errors.address}</span>}
                   </div>
@@ -1820,6 +2152,7 @@ export default function OrderReviewPage({
 
             {submitError && (
               <div
+                role="alert"
                 style={{
                   padding: '12px 16px',
                   background: '#fef2f2',
@@ -1864,9 +2197,9 @@ export default function OrderReviewPage({
                   type="button"
                   className="order-place-btn"
                   onClick={handlePlaceOrder}
-                  disabled={submitting}
+                  disabled={submitting || (!unconfirmedOrder && (loadingVoucherList || checkingVouchers || voucherLoading || !quote || cartItems.length === 0))}
                 >
-                  <CheckCircle2 size={16} /> {submitting ? 'Đang lưu vào hệ thống...' : 'Đặt hàng ngay'}
+                  <CheckCircle2 size={16} /> {submitting ? 'Đang lưu vào hệ thống...' : unconfirmedOrder ? 'Kiểm tra lại đơn' : 'Đặt hàng ngay'}
                 </button>
               )}
             </div>
@@ -1875,16 +2208,26 @@ export default function OrderReviewPage({
           <OrderSummary
             cartItems={cartItems}
             cart={cart}
-            subtotal={subtotal}
+            subtotal={Number(quote?.subtotal ?? subtotal)}
+            customerTier={currentUser?.customerTier}
+            isCustomer={Boolean(currentUser?.customerId)}
+            quote={quote}
+            quoteError={quoteError}
+            onRetryQuote={() => setQuoteAttempt(value => value + 1)}
             appliedVoucher={appliedVoucher}
             voucherInput={voucherInput}
             setVoucherInput={setVoucherInput}
             onApplyVoucher={handleApplyVoucher}
             onRemoveVoucher={handleRemoveVoucher}
             onQuickApply={handleQuickApply}
+            onUseProductDiscount={handleUseProductDiscount}
+            promotionNotice={promotionNotice}
+            promotionBusy={submitting || loadingVoucherList || checkingVouchers}
             voucherError={voucherError}
-            voucherLoading={voucherLoading}
+            voucherLoading={voucherLoading || loadingVoucherList || checkingVouchers}
             availableVouchers={availableVouchers}
+            voucherListError={voucherListError}
+            voucherChoices={voucherChoices}
           />
         </div>
       </div>

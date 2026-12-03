@@ -16,10 +16,12 @@ export const toastEvents = {
   info: (message, duration = 3000) => toastEvents.show(message, 'info', duration)
 }
 
+// Hiện các thông báo ngắn phản hồi thao tác quản trị.
 export default function AdminToastContainer() {
   const [toasts, setToasts] = useState([])
 
   useEffect(() => {
+    // Nhận sự kiện để đưa thông báo mới vào danh sách đang hiển thị.
     const handleAddToast = (e) => {
       const newToast = e.detail
       setToasts((prev) => [...prev, newToast])
@@ -35,6 +37,7 @@ export default function AdminToastContainer() {
     return () => window.removeEventListener('admin-show-toast', handleAddToast)
   }, [])
 
+  // Gỡ thông báo theo ID khi hết hạn hoặc người dùng đóng.
   const removeToast = (id) => {
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }

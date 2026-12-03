@@ -22,6 +22,7 @@ import furniture.model.admin.product.ProductSummaryDto;
 import furniture.model.admin.product.SaveProductRequest;
 import jakarta.annotation.PostConstruct;
 
+// SQL sản phẩm, nội dung chi tiết và album ảnh.
 @Repository
 public class AdminProductRepository {
 
@@ -32,6 +33,7 @@ public class AdminProductRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Bổ sung cấu trúc ảnh để backend đọc và ghi album.
     @PostConstruct
     public void ensureProductImagesTable() {
         try {
@@ -55,6 +57,7 @@ public class AdminProductRepository {
         }
     }
 
+    // Lấy ID được DB sinh sau câu INSERT qua KeyHolder.
     private Long extractId(KeyHolder keyHolder) {
         Map<String, Object> keys = keyHolder.getKeys();
         if (keys != null) {
@@ -72,9 +75,11 @@ public class AdminProductRepository {
         }
     }
 
+    // Lọc trạng thái, tồn, danh mục và từ khóa rồi phân trang kết quả.
     public PageResponse<ProductSummaryDto> searchProducts(
             Long categoryId, String search, Boolean lowStock, Boolean isActive, int page, int size) {
-
+        page = Math.max(0, page);
+        size = Math.max(1, Math.min(size, 100));
         StringBuilder whereClause = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
 
@@ -105,7 +110,7 @@ public class AdminProductRepository {
         int totalPages = (int) Math.ceil((double) totalElements / size);
         if (totalPages == 0) totalPages = 1;
 
-        int offset = page * size;
+        long offset = (long) page * size;
         String selectSql = """
                 SELECT p.id, p.name, p.category_id, c.name AS category_name,
                        p.unit, p.selling_price, p.image_url, p.quantity, p.is_active, p.created_at
@@ -140,6 +145,7 @@ public class AdminProductRepository {
         return new PageResponse<>(items, page, size, totalElements, totalPages);
     }
 
+    // Đọc hàng sản phẩm và dữ liệu mô tả chi tiết theo mã.
     public ProductDetailDto findDetailById(Long id) {
         String sql = """
                 SELECT p.id, p.name, p.category_id, c.name AS category_name,
@@ -175,6 +181,7 @@ public class AdminProductRepository {
         );
     }
 
+    // Đọc album để giao diện biết ảnh chính và ảnh bổ sung.
     public List<ProductImageDto> findImagesByProductId(Long productId) {
         String sql = """
                 SELECT id, image_url, is_primary, display_order
@@ -191,6 +198,7 @@ public class AdminProductRepository {
         ), productId);
     }
 
+    // Kiểm tra sản phẩm tồn tại trước khi thao tác.
     public boolean existsById(Long id) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.products WHERE id = ?",
@@ -200,6 +208,7 @@ public class AdminProductRepository {
         return count != null && count > 0;
     }
 
+    // Ghi sản phẩm mới và lấy lại mã do DB cấp.
     public Long insertProduct(SaveProductRequest req) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         boolean isActive = req.isActive() == null || Boolean.TRUE.equals(req.isActive());
@@ -226,11 +235,13 @@ public class AdminProductRepository {
         return extractId(keyHolder);
     }
 
+    // Lưu nhóm trường nội dung do nghiệp vụ cho phép chỉnh riêng.
     public void updateProductContent(Long id, String name, String description, String imageUrl) {
         jdbcTemplate.update("UPDATE public.products SET name = ?, description = ?, image_url = ? WHERE id = ?",
                 name, description, imageUrl, id);
     }
 
+    // Ghi các trường quản trị chỉnh trên sản phẩm.
     public void updateProduct(Long id, SaveProductRequest req) {
         boolean isActive = req.isActive() == null || Boolean.TRUE.equals(req.isActive());
         BigDecimal price = req.sellingPrice() != null ? req.sellingPrice() : BigDecimal.ZERO;
@@ -255,14 +266,17 @@ public class AdminProductRepository {
         );
     }
 
+    // Đổi cờ hoạt động điều khiển việc hiển thị sản phẩm.
     public void updateProductActive(Long id, boolean isActive) {
         jdbcTemplate.update("UPDATE public.products SET is_active = ? WHERE id = ?", isActive, id);
     }
 
+    // Đồng bộ đường dẫn ảnh trên bản ghi sản phẩm.
     public void updateProductImageUrl(Long id, String imageUrl) {
         jdbcTemplate.update("UPDATE public.products SET image_url = ? WHERE id = ?", imageUrl, id);
     }
 
+    // Thêm một đường dẫn ảnh vào album.
     public Long insertProductImage(Long productId, String imageUrl, boolean isPrimary, int displayOrder) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -280,7 +294,8 @@ public class AdminProductRepository {
         return extractId(keyHolder);
     }
 
-    public void setPrimaryImage(Long productId, Long imageId) {
+    // Declared input errors must bypass Spring's persistence exception translation.
+    public void setPrimaryImage(Long productId, Long imageId) throws IllegalArgumentException {
         List<String> imageUrls = jdbcTemplate.queryForList(
                 "SELECT image_url FROM public.product_images WHERE id = ? AND product_id = ?",
                 String.class, imageId, productId);
@@ -299,18 +314,20 @@ public class AdminProductRepository {
         }
     }
 
-    public void deleteProductImage(Long productId, Long imageId) {
+    // Gỡ một ảnh theo cả mã ảnh và mã sản phẩm.
+    public void deleteProductImage(Long productId, Long imageId) throws IllegalArgumentException {
         // Kiểm tra xem ảnh sắp xóa có phải là primary không
-        Boolean isPrimary = jdbcTemplate.queryForObject(
+        List<Boolean> primaryFlags = jdbcTemplate.queryForList(
                 "SELECT is_primary FROM public.product_images WHERE id = ? AND product_id = ?",
                 Boolean.class,
                 imageId,
                 productId
         );
+        if (primaryFlags.isEmpty()) throw new IllegalArgumentException("Ảnh không thuộc sản phẩm này");
 
         jdbcTemplate.update("DELETE FROM public.product_images WHERE id = ? AND product_id = ?", imageId, productId);
 
-        if (Boolean.TRUE.equals(isPrimary)) {
+        if (Boolean.TRUE.equals(primaryFlags.get(0))) {
             // Lấy ảnh kế tiếp làm primary nếu còn ảnh
             List<Map<String, Object>> remaining = jdbcTemplate.queryForList(
                     "SELECT id, image_url FROM public.product_images WHERE product_id = ? ORDER BY display_order ASC, id ASC LIMIT 1",

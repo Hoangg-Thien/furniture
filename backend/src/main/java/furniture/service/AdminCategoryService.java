@@ -9,6 +9,7 @@ import furniture.model.admin.category.CategoryRequest;
 import furniture.model.admin.category.CategoryResponse;
 import furniture.repository.AdminCategoryRepository;
 
+// Kiểm tra ràng buộc khi thêm, sửa, ẩn và xóa danh mục nội thất.
 @Service
 public class AdminCategoryService {
 
@@ -18,14 +19,17 @@ public class AdminCategoryService {
         this.adminCategoryRepository = adminCategoryRepository;
     }
 
+    // Chuyển bộ lọc tìm kiếm và trạng thái sang tầng truy vấn danh mục.
     public List<CategoryResponse> getAllCategories(String search, Boolean isActive) {
         return adminCategoryRepository.findAllWithProductCount(search, isActive);
     }
 
+    // Chuyển bộ lọc tìm kiếm và trạng thái sang tầng truy vấn danh mục.
     public List<CategoryResponse> getAllCategories(String search) {
         return getAllCategories(search, null);
     }
 
+    // Đọc chi tiết và báo lỗi nếu danh mục không tồn tại.
     public CategoryResponse getCategoryById(Long id) {
         CategoryResponse category = adminCategoryRepository.findById(id);
         if (category == null) {
@@ -34,6 +38,7 @@ public class AdminCategoryService {
         return category;
     }
 
+    // Chuẩn hóa dữ liệu và chặn tên đã dùng trước khi lưu danh mục.
     @Transactional
     public CategoryResponse createCategory(CategoryRequest req) {
         if (req.name() == null || req.name().trim().isEmpty()) {
@@ -57,6 +62,7 @@ public class AdminCategoryService {
         return new CategoryResponse(id, name, description, 0L, isActive);
     }
 
+    // Kiểm tra lại tên và ràng buộc trước khi ghi thông tin danh mục.
     @Transactional
     public CategoryResponse updateCategory(Long id, CategoryRequest req) {
         CategoryResponse current = adminCategoryRepository.findById(id);
@@ -88,6 +94,7 @@ public class AdminCategoryService {
         return new CategoryResponse(id, name, description, productCount, isActive);
     }
 
+    // Đổi trạng thái danh mục và đồng bộ sản phẩm đi kèm khi được chọn.
     @Transactional
     public CategoryResponse toggleCategoryStatus(Long id, boolean syncProducts) {
         CategoryResponse current = adminCategoryRepository.findById(id);
@@ -106,6 +113,7 @@ public class AdminCategoryService {
         return new CategoryResponse(id, current.name(), current.description(), productCount, newActive);
     }
 
+    // Kiểm tra sản phẩm liên quan trước khi xóa danh mục.
     @Transactional
     public void deleteCategory(Long id) {
         if (!adminCategoryRepository.existsById(id)) {

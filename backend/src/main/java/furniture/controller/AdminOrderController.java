@@ -26,6 +26,7 @@ import furniture.model.admin.order.OrderSummaryDto;
 import furniture.service.AdminOrderService;
 import jakarta.validation.Valid;
 
+// API danh sách và chuyển trạng thái đơn trong quản trị.
 @RestController
 @RequestMapping("/api/admin/orders")
 @CrossOrigin(origins = "*")
@@ -37,6 +38,7 @@ public class AdminOrderController {
         this.adminOrderService = adminOrderService;
     }
 
+    // GET /api/admin/orders — Nhận điều kiện lọc từ giao diện và trả kết quả truy vấn.
     @GetMapping
     public ResponseEntity<PageResponse<OrderSummaryDto>> getOrders(
             @RequestParam(required = false) String search,
@@ -50,11 +52,13 @@ public class AdminOrderController {
         return ResponseEntity.ok(result);
     }
 
+    // GET /api/admin/orders/counts — Trả số liệu tổng hợp để giao diện dựng bộ lọc theo trạng thái.
     @GetMapping("/counts")
     public ResponseEntity<OrderStatusCountDto> getStatusCounts() {
         return ResponseEntity.ok(adminOrderService.getStatusCounts());
     }
 
+    // GET /api/admin/orders/{id} — Báo lỗi nếu mã đơn không tồn tại trong lúc mở chi tiết hoặc đổi trạng thái.
     @GetMapping("/{id}")
     public ResponseEntity<?> getOrderDetail(@PathVariable Long id) {
         try {
@@ -68,12 +72,16 @@ public class AdminOrderController {
         }
     }
 
+    // PUT /api/admin/orders/{id}/confirm — Khóa đơn PENDING, kiểm tra nhân viên phụ trách rồi chuyển sang CONFIRMED.
     @PutMapping("/{id}/confirm")
     public ResponseEntity<?> confirmOrder(
             @PathVariable Long id,
             @Valid @RequestBody ConfirmOrderRequest req,
             @RequestAttribute(AdminIdentity.ATTRIBUTE) AdminIdentity identity) {
         try {
+            if ("STAFF".equals(identity.role()) && identity.staffId() == null) {
+                throw new IllegalArgumentException("Tài khoản chưa được liên kết với hồ sơ nhân viên.");
+            }
             if ("STAFF".equals(identity.role())) req = new ConfirmOrderRequest(identity.staffId(), req.notes());
             adminOrderService.confirmOrder(id, req);
             return ResponseEntity.ok(Map.of("message", "Đã xác nhận đơn hàng và gán nhân viên phụ trách thành công!"));
@@ -87,6 +95,7 @@ public class AdminOrderController {
         }
     }
 
+    // PUT /api/admin/orders/{id}/cancel — Khóa đơn, kiểm tra lý do và trạng thái, rồi hoàn tồn và lượt voucher nếu cần.
     @PutMapping("/{id}/cancel")
     public ResponseEntity<?> cancelOrder(
             @PathVariable Long id,
@@ -104,6 +113,7 @@ public class AdminOrderController {
         }
     }
 
+    // PUT /api/admin/orders/{id}/complete — Nhận điều kiện lọc từ giao diện và trả kết quả truy vấn.
     @PutMapping("/{id}/complete")
     public ResponseEntity<?> completeOrder(@PathVariable Long id) {
         try {
@@ -119,6 +129,7 @@ public class AdminOrderController {
         }
     }
 
+    // PUT /api/admin/orders/{id}/ship — Chỉ chấp nhận bắt đầu vận chuyển khi truy vấn chuyển được đơn CONFIRMED.
     @PutMapping("/{id}/ship")
     public ResponseEntity<?> shipOrder(@PathVariable Long id) {
         try {

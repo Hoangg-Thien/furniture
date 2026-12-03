@@ -2,6 +2,7 @@ package furniture.model.admin.promotion;
 
 import java.time.LocalDateTime;
 
+// Thông tin chương trình dùng trong danh sách và chi tiết quản trị.
 public record ProgramResponse(
         Long id,
         String name,

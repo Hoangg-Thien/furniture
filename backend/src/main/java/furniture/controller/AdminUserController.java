@@ -23,6 +23,7 @@ import furniture.model.admin.UserSummaryResponse;
 import furniture.service.AdminUserService;
 import jakarta.validation.Valid;
 
+// API tạo, khóa, mở và đặt lại mật khẩu tài khoản.
 @RestController
 @RequestMapping("/api/admin/users")
 @CrossOrigin(origins = "*")
@@ -34,6 +35,7 @@ public class AdminUserController {
         this.adminUserService = adminUserService;
     }
 
+    // GET /api/admin/users — Nhận bộ lọc vai trò và phân trang tài khoản.
     @GetMapping
     public ResponseEntity<?> getUsers(
             @RequestParam(required = false) String keyword,
@@ -51,6 +53,7 @@ public class AdminUserController {
         }
     }
 
+    // POST /api/admin/users — Kiểm tra tài khoản mới trước khi ghi thông tin đăng nhập.
     @PostMapping
     public ResponseEntity<?> createUser(@Valid @RequestBody CreateUserRequest req) {
         try {
@@ -65,6 +68,7 @@ public class AdminUserController {
         }
     }
 
+    // PUT /api/admin/users/{id}/toggle-status — Nhận yêu cầu khóa hoặc mở tài khoản.
     @PutMapping("/{id}/toggle-status")
     public ResponseEntity<?> toggleStatus(
             @PathVariable Long id,
@@ -83,6 +87,7 @@ public class AdminUserController {
         }
     }
 
+    // PUT /api/admin/users/{id}/reset-password — Băm mật khẩu mới trước khi ghi xuống cơ sở dữ liệu.
     @PutMapping("/{id}/reset-password")
     public ResponseEntity<?> resetPassword(
             @PathVariable Long id,

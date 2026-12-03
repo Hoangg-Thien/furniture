@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { formatProductUnit } from '../lib/productUnits'
+import { adminErrorMessage, orderStatusLabel } from './adminDisplay'
 import {
   AlertCircle,
   Armchair,
@@ -24,11 +26,21 @@ import {
   X
 } from 'lucide-react'
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
+import { productImageUrl } from '../lib/productImages'
+import { MEMBERSHIP_MILESTONES, VIP_TIER_LABELS } from '../lib/vouchers'
 
+// Tra danh sách và chỉnh hồ sơ khách từ khu quản trị.
 export default function AdminCustomerManagement({ currentUser }) {
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const listRequest = useRef(null)
+  const detailRequest = useRef(null)
+
+  useEffect(() => () => {
+    listRequest.current?.abort()
+    detailRequest.current?.abort()
+  }, [])
 
   // Filters & Pagination
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -58,6 +70,7 @@ export default function AdminCustomerManagement({ currentUser }) {
 
   // Toast feedback
   const [toast, setToast] = useState(null)
+  // Thông báo kết quả thao tác cho người đang sử dụng màn này.
   const showToast = (message, type = 'success') => {
     setToast({ message, type })
     setTimeout(() => {
@@ -67,6 +80,9 @@ export default function AdminCustomerManagement({ currentUser }) {
 
   // Tải danh sách khách hàng từ Backend
   const loadCustomers = async (targetPage = page, targetPageSize = pageSize) => {
+    listRequest.current?.abort()
+    const controller = new AbortController()
+    listRequest.current = controller
     setLoading(true)
     setError(null)
     try {
@@ -89,6 +105,7 @@ export default function AdminCustomerManagement({ currentUser }) {
       }
 
       const res = await fetch(`${baseUrl}/api/admin/customers?${params.toString()}`, {
+        signal: controller.signal,
         headers: getApiHeaders({
           'Content-Type': 'application/json'
         })
@@ -100,15 +117,17 @@ export default function AdminCustomerManagement({ currentUser }) {
       }
 
       const data = await res.json()
+      if (controller.signal.aborted) return
       setCustomers(data.content || [])
       setPage(data.page || 0)
       setTotalPages(data.totalPages || 1)
       setTotalElements(data.totalElements || 0)
     } catch (err) {
+      if (controller.signal.aborted) return
       console.error('Error fetching customers:', err)
-      setError(err.message)
+      setError(adminErrorMessage(err))
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
   }
 
@@ -120,6 +139,7 @@ export default function AdminCustomerManagement({ currentUser }) {
     return () => clearTimeout(timer)
   }, [searchKeyword, selectedTier, minSpent, maxSpent, pageSize])
 
+  // Tải dữ liệu tương ứng với trang mới người dùng chọn.
   const handlePageChange = (newPage) => {
     if (newPage >= 0 && newPage < totalPages) {
       loadCustomers(newPage, pageSize)
@@ -128,6 +148,9 @@ export default function AdminCustomerManagement({ currentUser }) {
 
   // Mở Drawer / Modal chi tiết khách hàng
   const openCustomerProfile = async (customer, initialTab = 'profile') => {
+    detailRequest.current?.abort()
+    const controller = new AbortController()
+    detailRequest.current = controller
     setSelectedCustomer(customer)
     setActiveTab(initialTab)
     setCustomerDetail(null)
@@ -137,6 +160,7 @@ export default function AdminCustomerManagement({ currentUser }) {
     try {
       const baseUrl = getApiBaseUrl()
       const res = await fetch(`${baseUrl}/api/admin/customers/${customer.id}`, {
+        signal: controller.signal,
         headers: getApiHeaders({
           'Content-Type': 'application/json'
         })
@@ -147,6 +171,7 @@ export default function AdminCustomerManagement({ currentUser }) {
       }
 
       const data = await res.json()
+      if (controller.signal.aborted) return
       setCustomerDetail(data)
       setEditForm({
         fullName: data.fullName || '',
@@ -155,16 +180,25 @@ export default function AdminCustomerManagement({ currentUser }) {
         address: data.address || ''
       })
     } catch (err) {
-      showToast(err.message, 'error')
+      if (controller.signal.aborted) return
+      setEditError(adminErrorMessage(err))
+      showToast(adminErrorMessage(err), 'error')
     } finally {
-      setDetailLoading(false)
+      if (!controller.signal.aborted) setDetailLoading(false)
     }
+  }
+
+  // Đóng chi tiết khách và dọn trạng thái chỉnh hồ sơ.
+  const closeCustomerProfile = () => {
+    detailRequest.current?.abort()
+    setSelectedCustomer(null)
   }
 
   // Lưu chỉnh sửa thông tin khách hàng (Tab 1)
   const handleSaveProfile = async (e) => {
     e.preventDefault()
-    if (!selectedCustomer) return
+    if (!selectedCustomer || !customerDetail || detailLoading || editSubmitting) return
+    const controller = detailRequest.current
     setEditError('')
 
     if (!editForm.fullName || !editForm.fullName.trim()) {
@@ -193,6 +227,8 @@ export default function AdminCustomerManagement({ currentUser }) {
         throw new Error(data.error || 'Cập nhật thất bại')
       }
 
+      if (controller.signal.aborted) return
+
       showToast('Cập nhật thông tin khách hàng thành công!', 'success')
       // Cập nhật lại state cục bộ
       setCustomerDetail((prev) => ({
@@ -204,7 +240,7 @@ export default function AdminCustomerManagement({ currentUser }) {
       }))
       loadCustomers(page)
     } catch (err) {
-      setEditError(err.message)
+      if (!controller.signal.aborted) setEditError(adminErrorMessage(err))
     } finally {
       setEditSubmitting(false)
     }
@@ -241,7 +277,7 @@ export default function AdminCustomerManagement({ currentUser }) {
         `"${c.phone || ''}"`,
         `"${c.email || ''}"`,
         `"${(c.address || '').replace(/"/g, '""')}"`,
-        `"${c.customerTier || ''}"`,
+        `"${c.customerTier === 'NEW' ? 'Thành viên mới' : MEMBERSHIP_MILESTONES[c.customerTier]?.label || ''}"`,
         c.completedOrders || 0,
         c.totalSpent || 0,
         c.isUserActive ? '"Hoạt động"' : '"Tạm khóa"',
@@ -258,9 +294,9 @@ export default function AdminCustomerManagement({ currentUser }) {
       link.click()
       document.body.removeChild(link)
 
-      showToast(`Đã xuất thành công ${data.length} khách hàng ra file Excel (CSV)!`, 'success')
+      showToast(`Đã xuất thành công ${data.length} khách hàng ra tệp CSV!`, 'success')
     } catch (err) {
-      showToast(err.message, 'error')
+      showToast(adminErrorMessage(err), 'error')
     }
   }
 
@@ -293,28 +329,35 @@ export default function AdminCustomerManagement({ currentUser }) {
         return (
           <span className="customer-tier-badge diamond">
             <Sparkles size={12} />
-            VIP Diamond
+            Kim cương
+          </span>
+        )
+      case 'PLATINUM':
+        return (
+          <span className="customer-tier-badge platinum">
+            <Award size={12} />
+            Bạch kim
           </span>
         )
       case 'GOLD':
         return (
           <span className="customer-tier-badge gold">
             <Award size={12} />
-            Thân thiết (Gold)
+            Vàng
           </span>
         )
       case 'SILVER':
         return (
           <span className="customer-tier-badge silver">
             <Award size={12} />
-            Tiềm năng (Silver)
+            Bạc
           </span>
         )
       default:
         return (
           <span className="customer-tier-badge new">
             <User size={12} />
-            Khách mới
+            Thành viên mới
           </span>
         )
     }
@@ -332,7 +375,7 @@ export default function AdminCustomerManagement({ currentUser }) {
       case 'CANCELLED':
         return <span className="admin-badge admin-badge-danger">Đã hủy</span>
       default:
-        return <span className="admin-badge">{status}</span>
+        return <span className="admin-badge">{orderStatusLabel(status)}</span>
     }
   }
 
@@ -353,7 +396,7 @@ export default function AdminCustomerManagement({ currentUser }) {
       <div className="admin-page-header">
         <div>
           <div className="admin-breadcrumb">
-            Trang chủ &gt; Quản lý khách hàng (CRM) &gt; <span>Module 02</span>
+            Trang chủ &gt; Quản lý khách hàng (CRM) &gt; <span>Mục 02</span>
           </div>
           <h1 className="admin-page-title">Hồ Sơ Khách Hàng & Phân Hạng Tiêu Dùng</h1>
         </div>
@@ -378,7 +421,7 @@ export default function AdminCustomerManagement({ currentUser }) {
             <Search size={16} color="var(--admin-text-muted)" />
             <input
               type="text"
-              placeholder="Tìm theo Tên, SĐT, Email, Username, Địa chỉ..."
+              placeholder="Tìm theo họ tên, số điện thoại, email, tên đăng nhập, địa chỉ..."
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
             />
@@ -394,10 +437,8 @@ export default function AdminCustomerManagement({ currentUser }) {
             <label>Phân hạng:</label>
             <select value={selectedTier} onChange={(e) => setSelectedTier(e.target.value)}>
               <option value="ALL">Tất cả phân hạng</option>
-              <option value="VIP_DIAMOND">VIP Diamond (&ge; 50 triệu)</option>
-              <option value="GOLD">Thân thiết - Gold (15 - 50 triệu)</option>
-              <option value="SILVER">Tiềm năng - Silver (1+ đơn)</option>
-              <option value="NEW">Khách hàng Mới (0 đơn)</option>
+              {Object.entries(VIP_TIER_LABELS).reverse().map(([tier, label]) => <option key={tier} value={tier}>{label}</option>)}
+              <option value="NEW">Khách hàng mới (dưới {MEMBERSHIP_MILESTONES.SILVER.millions} triệu)</option>
             </select>
           </div>
 
@@ -493,7 +534,7 @@ export default function AdminCustomerManagement({ currentUser }) {
 
                   return (
                     <tr key={c.id}>
-                      <td style={{ fontWeight: 700, color: 'var(--admin-accent)', whiteSpace: 'nowrap' }}>
+                      <td style={{ color: 'var(--admin-accent)', whiteSpace: 'nowrap' }}>
                         C{String(c.id).padStart(3, '0')}
                       </td>
                       <td>
@@ -530,12 +571,12 @@ export default function AdminCustomerManagement({ currentUser }) {
                         )}
                       </td>
                       <td>{renderTierBadge(c.customerTier)}</td>
-                      <td style={{ textAlign: 'center', fontWeight: 600 }}>
+                      <td style={{ textAlign: 'center' }}>
                         <span title={`Đã hoàn thành ${c.completedOrders} / tổng ${c.totalOrders} đơn`}>
                           {c.completedOrders} <span style={{ color: 'var(--admin-text-muted)', fontWeight: 400 }}>/ {c.totalOrders} đơn</span>
                         </span>
                       </td>
-                      <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--admin-primary)', fontSize: '0.95rem' }}>
+                      <td style={{ textAlign: 'right', color: 'var(--admin-primary)', fontSize: '0.95rem' }}>
                         {formatMoney(c.totalSpent)}
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap', paddingRight: '20px' }}>
@@ -640,7 +681,7 @@ export default function AdminCustomerManagement({ currentUser }) {
           DRAWER / MODAL: HỒ SƠ CHI TIẾT KHÁCH HÀNG (CUSTOMER PROFILE DRAWER)
           ==================================================================== */}
       {selectedCustomer && (
-        <div className="admin-modal-backdrop" onClick={() => setSelectedCustomer(null)}>
+        <div className="admin-modal-backdrop" onClick={closeCustomerProfile}>
           <div
             className="customer-drawer-card"
             onClick={(e) => e.stopPropagation()}
@@ -657,16 +698,16 @@ export default function AdminCustomerManagement({ currentUser }) {
                     {renderTierBadge(customerDetail?.customerTier || selectedCustomer.customerTier)}
                   </div>
                   <div className="customer-drawer-sub">
-                    <span>Mã KH: <strong>C{String(selectedCustomer.id).padStart(3, '0')}</strong></span>
+                    <span>Mã KH: <span>C{String(selectedCustomer.id).padStart(3, '0')}</span></span>
                     <span>•</span>
                     <span>Tài khoản: @{customerDetail?.username || selectedCustomer.username}</span>
                     <span>•</span>
-                    <span>Tổng chi tiêu: <strong style={{ color: 'var(--admin-accent)' }}>{formatMoney(customerDetail?.totalSpent || selectedCustomer.totalSpent)}</strong></span>
+                    <span>Tổng chi tiêu: <span style={{ color: 'var(--admin-accent)' }}>{formatMoney(customerDetail?.totalSpent || selectedCustomer.totalSpent)}</span></span>
                   </div>
                 </div>
               </div>
 
-              <button className="modal-close-btn" onClick={() => setSelectedCustomer(null)}>
+              <button className="modal-close-btn" onClick={closeCustomerProfile}>
                 <X size={20} />
               </button>
             </div>
@@ -702,6 +743,11 @@ export default function AdminCustomerManagement({ currentUser }) {
                 <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--admin-text-muted)' }}>
                   <RefreshCw size={24} className="spin" color="var(--admin-accent)" />
                   <p style={{ marginTop: '10px' }}>Đang tải dữ liệu hồ sơ khách hàng...</p>
+                </div>
+              ) : !customerDetail ? (
+                <div role="alert" className="modal-alert-error">
+                  <span>{editError || 'Không thể tải hồ sơ khách hàng.'}</span>
+                  <button type="button" className="admin-btn admin-btn-outline" onClick={() => openCustomerProfile(selectedCustomer, activeTab)}>Thử lại</button>
                 </div>
               ) : (
                 <>
@@ -787,7 +833,7 @@ export default function AdminCustomerManagement({ currentUser }) {
                         <button
                           type="button"
                           className="admin-btn admin-btn-outline"
-                          onClick={() => setSelectedCustomer(null)}
+                          onClick={closeCustomerProfile}
                         >
                           Đóng
                         </button>
@@ -848,7 +894,7 @@ export default function AdminCustomerManagement({ currentUser }) {
                                   <div key={idx} className="order-item-row">
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                       {it.image_url ? (
-                                        <img src={it.image_url} alt="" className="item-thumb" />
+                                        <img src={productImageUrl(it.image_url)} alt="" className="item-thumb" />
                                       ) : (
                                         <div className="item-thumb placeholder">
                                           <Armchair size={16} />
@@ -857,7 +903,7 @@ export default function AdminCustomerManagement({ currentUser }) {
                                       <div>
                                         <div className="item-name">{it.product_name}</div>
                                         <div className="item-qty">
-                                          {formatMoney(it.unit_price)} × {it.quantity} {it.unit || 'món'}
+                                          {formatMoney(it.unit_price)} × {it.quantity} {formatProductUnit(it.unit || 'món')}
                                         </div>
                                       </div>
                                     </div>
@@ -905,7 +951,7 @@ export default function AdminCustomerManagement({ currentUser }) {
                                   <td>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                                       {item.imageUrl ? (
-                                        <img src={item.imageUrl} alt="" className="item-thumb" />
+                                        <img src={productImageUrl(item.imageUrl)} alt="" className="item-thumb" />
                                       ) : (
                                         <div className="item-thumb placeholder">
                                           <Armchair size={16} />
@@ -917,9 +963,9 @@ export default function AdminCustomerManagement({ currentUser }) {
                                     </div>
                                   </td>
                                   <td>{item.productUnit || 'Bộ'}</td>
-                                  <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatMoney(item.unitPrice)}</td>
-                                  <td style={{ textAlign: 'center', fontWeight: 700 }}>{item.quantity}</td>
-                                  <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--admin-accent)' }}>
+                                  <td style={{ textAlign: 'right' }}>{formatMoney(item.unitPrice)}</td>
+                                  <td style={{ textAlign: 'center' }}>{item.quantity}</td>
+                                  <td style={{ textAlign: 'right', color: 'var(--admin-accent)' }}>
                                     {formatMoney(item.amount)}
                                   </td>
                                 </tr>
@@ -930,7 +976,7 @@ export default function AdminCustomerManagement({ currentUser }) {
                                 <td colSpan={4} style={{ textAlign: 'right', fontWeight: 700, padding: '16px' }}>
                                   Tổng giá trị giỏ hàng quan tâm:
                                 </td>
-                                <td style={{ textAlign: 'right', fontWeight: 800, fontSize: '1.05rem', color: 'var(--admin-primary)', padding: '16px' }}>
+                                <td style={{ textAlign: 'right', fontSize: '1.05rem', color: 'var(--admin-primary)', padding: '16px' }}>
                                   {formatMoney(
                                     customerDetail.cartItems.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0)
                                   )}

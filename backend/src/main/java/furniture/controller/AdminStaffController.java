@@ -23,6 +23,7 @@ import furniture.model.admin.staff.UpdateStaffRequest;
 import furniture.service.AdminStaffService;
 import jakarta.validation.Valid;
 
+// API hồ sơ nhân viên và trạng thái tài khoản liên kết.
 @RestController
 @RequestMapping("/api/admin/staff")
 @CrossOrigin(origins = "*")
@@ -34,6 +35,7 @@ public class AdminStaffController {
         this.adminStaffService = adminStaffService;
     }
 
+    // GET /api/admin/staff — Nhận bộ lọc và phân trang của danh sách nhân viên.
     @GetMapping
     public ResponseEntity<?> getStaff(
             @RequestParam(required = false) String search,
@@ -52,6 +54,7 @@ public class AdminStaffController {
         }
     }
 
+    // POST /api/admin/staff — Tạo tài khoản với vai trò nhân viên cùng hồ sơ công việc tương ứng.
     @PostMapping
     public ResponseEntity<?> createStaff(@Valid @RequestBody CreateStaffRequest req) {
         try {
@@ -66,6 +69,7 @@ public class AdminStaffController {
         }
     }
 
+    // PUT /api/admin/staff/{id} — Kiểm tra hồ sơ và loại nhân viên trước khi lưu.
     @PutMapping("/{id}")
     public ResponseEntity<?> updateStaff(
             @PathVariable Long id,
@@ -82,6 +86,7 @@ public class AdminStaffController {
         }
     }
 
+    // PUT /api/admin/staff/{id}/toggle-status — Nhận yêu cầu đổi trạng thái tài khoản liên kết với nhân viên.
     @PutMapping("/{id}/toggle-status")
     public ResponseEntity<?> toggleStaffStatus(
             @PathVariable Long id,

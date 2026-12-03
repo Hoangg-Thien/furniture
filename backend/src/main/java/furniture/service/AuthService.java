@@ -11,17 +11,22 @@ import furniture.model.LoginRequest;
 import furniture.model.RegisterRequest;
 import furniture.model.UpdateProfileRequest;
 import furniture.repository.AuthRepository;
+import furniture.repository.VoucherRepository;
 import furniture.util.PasswordUtil;
 
+// Xử lý đăng ký, đăng nhập và cập nhật hồ sơ khách hàng.
 @Service
 public class AuthService {
 
     private final AuthRepository authRepository;
+    private final VoucherRepository voucherRepository;
 
-    public AuthService(AuthRepository authRepository) {
+    public AuthService(AuthRepository authRepository, VoucherRepository voucherRepository) {
         this.authRepository = authRepository;
+        this.voucherRepository = voucherRepository;
     }
 
+    // Kiểm tra dữ liệu rồi tạo tài khoản và hồ sơ khách tương ứng.
     @Transactional
     public AuthResponse register(RegisterRequest req) {
         if (req.username() == null || req.username().trim().length() < 3) {
@@ -33,26 +38,29 @@ public class AuthService {
         if (req.fullName() == null || req.fullName().trim().isEmpty()) {
             throw new IllegalArgumentException("Họ và tên không được để trống");
         }
+        if (req.email() == null || req.email().isBlank()
+                || req.phone() == null || req.phone().isBlank()
+                || req.address() == null || req.address().isBlank()) {
+            throw new IllegalArgumentException("Email, số điện thoại và địa chỉ giao hàng không được để trống");
+        }
 
         String username = req.username().trim();
         if (authRepository.countByUsername(username) > 0) {
             throw new IllegalArgumentException("Tên đăng nhập đã tồn tại");
         }
 
-        String email = (req.email() != null && !req.email().trim().isEmpty()) ? req.email().trim() : null;
-        if (email != null && authRepository.countByEmail(email) > 0) {
+        String email = req.email().trim();
+        if (authRepository.countByEmail(email) > 0) {
             throw new IllegalArgumentException("Email này đã được sử dụng");
         }
 
-        String passwordHash = PasswordUtil.hash(req.password());
+        String passwordHash = PasswordUtil.hashPassword(req.password());
         Long userId = authRepository.insertUser(username, passwordHash, "CUSTOMER");
 
-        String phone = (req.phone() != null && !req.phone().trim().isEmpty()) ? req.phone().trim() : null;
-        String address = (req.address() != null && !req.address().trim().isEmpty()) ? req.address().trim() : null;
+        String phone = req.phone().trim();
+        String address = req.address().trim();
 
         Long customerId = authRepository.insertCustomer(userId, "CUSTOMER", req.fullName().trim(), email, phone, address);
-
-        appendToSalesSql(userId, customerId, username, passwordHash, req.fullName().trim(), email, phone, address);
 
         return new AuthResponse(
                 userId,
@@ -63,9 +71,10 @@ public class AuthService {
                 phone,
                 address,
                 "CUSTOMER",
-                "Đăng ký tài khoản thành công!", null);
+                "Đăng ký tài khoản thành công!", null, null, null);
     }
 
+    // Tra tài khoản, xác minh mật khẩu và nâng cấp mã băm cũ khi cần.
     public AuthResponse login(LoginRequest req) {
         if (req.username() == null || req.username().trim().isEmpty() ||
             req.password() == null || req.password().trim().isEmpty()) {
@@ -91,7 +100,13 @@ public class AuthService {
         }
 
         Number userIdNum = (Number) user.get("user_id");
+        if (userIdNum != null && PasswordUtil.needsUpgrade(storedHash)) {
+            authRepository.upgradePassword(userIdNum.longValue(), storedHash, PasswordUtil.hashPassword(req.password()));
+        }
         Number customerIdNum = (Number) user.get("customer_id");
+        String role = (String) user.get("role");
+        var tier = customerIdNum != null && "CUSTOMER".equals(role)
+                ? voucherRepository.findCustomerTierProgress(customerIdNum.longValue()) : null;
 
         return new AuthResponse(
                 userIdNum != null ? userIdNum.longValue() : null,
@@ -101,10 +116,11 @@ public class AuthService {
                 (String) user.get("email"),
                 (String) user.get("phone"),
                 (String) user.get("address"),
-                (String) user.get("role"),
-                "Đăng nhập thành công!", null);
+                role,
+                "Đăng nhập thành công!", null, tier == null ? null : tier.tier(), tier);
     }
 
+    // Ghép thông tin tài khoản, hồ sơ và hạng thành viên để trả về cho giao diện.
     public AuthResponse getProfile(Long userId) {
         List<Map<String, Object>> rows = authRepository.findUserWithCustomerById(userId);
         if (rows.isEmpty()) {
@@ -114,6 +130,7 @@ public class AuthService {
         Map<String, Object> user = rows.get(0);
         Number userIdNum = (Number) user.get("user_id");
         Number customerIdNum = (Number) user.get("customer_id");
+        var tier = customerIdNum == null ? null : voucherRepository.findCustomerTierProgress(customerIdNum.longValue());
 
         return new AuthResponse(
                 userIdNum != null ? userIdNum.longValue() : null,
@@ -124,9 +141,10 @@ public class AuthService {
                 (String) user.get("phone"),
                 (String) user.get("address"),
                 (String) user.get("role"),
-                "OK", null);
+                "OK", null, tier == null ? null : tier.tier(), tier);
     }
 
+    // Kiểm tra trùng email và xác minh mật khẩu hiện tại nếu khách đổi mật khẩu.
     @Transactional
     public AuthResponse updateProfile(Long userId, UpdateProfileRequest req) {
         List<Map<String, Object>> rows = authRepository.findUserWithCustomerById(userId);
@@ -147,7 +165,7 @@ public class AuthService {
             if (!PasswordUtil.verify(req.currentPassword(), storedHash)) {
                 throw new SecurityException("Mật khẩu hiện tại không chính xác");
             }
-            String newHash = PasswordUtil.hash(req.newPassword().trim());
+            String newHash = PasswordUtil.hashPassword(req.newPassword());
             authRepository.updatePassword(userId, newHash);
         }
 
@@ -178,57 +196,17 @@ public class AuthService {
                 phone,
                 address,
                 (String) user.get("role"),
-                "Cập nhật thông tin thành công!", null);
+                "Cập nhật thông tin thành công!", null, null, null);
     }
 
+    // Chuyển danh sách tài khoản từ tầng truy vấn sang API.
     public List<Map<String, Object>> getAllUsers() {
         return authRepository.findAllUsers();
     }
 
+    // Chuyển danh sách hồ sơ khách từ tầng truy vấn sang API.
     public List<Map<String, Object>> getAllCustomers() {
         return authRepository.findAllCustomers();
     }
 
-    private synchronized void appendToSalesSql(Long userId, Long customerId, String username, String passwordHash,
-                                                String fullName, String email, String phone, String address) {
-        try {
-            java.nio.file.Path[] candidates = new java.nio.file.Path[] {
-                java.nio.file.Paths.get("../database/sales.sql"),
-                java.nio.file.Paths.get("database/sales.sql"),
-                java.nio.file.Paths.get("furniture/database/sales.sql"),
-                java.nio.file.Paths.get("c:/Users/Lenovo/OneDrive/Desktop/SE_project/furniture/database/sales.sql")
-            };
-            java.nio.file.Path targetPath = null;
-            for (java.nio.file.Path p : candidates) {
-                if (java.nio.file.Files.exists(p)) {
-                    targetPath = p;
-                    break;
-                }
-            }
-            if (targetPath != null) {
-                String emailVal = email != null ? "'" + email.replace("'", "''") + "'" : "NULL";
-                String phoneVal = phone != null ? "'" + phone.replace("'", "''") + "'" : "NULL";
-                String addressVal = address != null ? "'" + address.replace("'", "''") + "'" : "NULL";
-                String fullNameVal = fullName != null ? "'" + fullName.replace("'", "''") + "'" : "''";
-                String userInsert = String.format(
-                    "INSERT INTO users (id, username, password_hash, role) VALUES (%d, '%s', '%s', 'CUSTOMER');\n",
-                    userId, username.replace("'", "''"), passwordHash);
-                String customerInsert = String.format(
-                    "INSERT INTO customers (id, user_id, full_name, email, phone, address) VALUES (%d, %d, %s, %s, %s, %s);\n",
-                    customerId, userId, fullNameVal, emailVal, phoneVal, addressVal);
-
-                String currentContent = java.nio.file.Files.readString(targetPath);
-                String newContent;
-                if (currentContent.contains("COMMIT;")) {
-                    newContent = currentContent.replace("COMMIT;", userInsert + customerInsert + "COMMIT;");
-                } else {
-                    newContent = currentContent + "\n" + userInsert + customerInsert;
-                }
-                java.nio.file.Files.writeString(targetPath, newContent);
-            }
-        } catch (Exception ex) {
-            ex.printStackTrace();
-        }
-    }
 }
-

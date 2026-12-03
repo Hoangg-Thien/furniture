@@ -6,6 +6,7 @@ const REGIONS = [
   { name: 'TP. Hồ Chí Minh', days: [1, 2], provinces: ['ho chi minh', 'hcm', 'sai gon'] },
 ]
 
+// Ước tính ngày giao theo mốc duyệt và nhóm tỉnh của địa chỉ nhận.
 export function getDeliveryEstimate(approvedAt, address) {
   if (typeof approvedAt !== 'string' || typeof address !== 'string') return null
   const approved = Date.parse(approvedAt)

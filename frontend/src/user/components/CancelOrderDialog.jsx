@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlertTriangle, LoaderCircle, X } from 'lucide-react'
 import { cancelOrderApi } from '../../lib/orders'
 
+// Yêu cầu xác nhận trước khi gửi lệnh hủy đơn.
 export default function CancelOrderDialog({ order, onClose, onCancelled }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -23,6 +24,7 @@ export default function CancelOrderDialog({ order, onClose, onCancelled }) {
     }
   }, [])
 
+  // Gửi lệnh hủy và chỉ cập nhật giao diện khi backend xác nhận thành công.
   async function handleConfirm() {
     if (busy.current) return
     busy.current = true
@@ -30,7 +32,7 @@ export default function CancelOrderDialog({ order, onClose, onCancelled }) {
     setLoading(true)
     setError('')
     try {
-      const result = await cancelOrderApi(order.orderId || order.id || order.orderNumber)
+      const result = await cancelOrderApi(order.orderId || order.id || order.orderNumber, order.guestToken)
       if (result.success) {
         onCancelled(order)
       } else {
@@ -44,6 +46,7 @@ export default function CancelOrderDialog({ order, onClose, onCancelled }) {
     }
   }
 
+  // Giữ điều hướng bàn phím trong hộp xác nhận hủy.
   function handleKeyDown(event) {
     event.stopPropagation()
     if (event.key === 'Escape' && !busy.current) onClose()

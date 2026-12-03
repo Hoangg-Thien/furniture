@@ -2,6 +2,7 @@ package furniture.model.admin.statistics;
 
 import java.math.BigDecimal;
 
+// Một sản phẩm trong báo cáo bán chạy.
 public record TopProductDto(
         Long productId,
         String productName,

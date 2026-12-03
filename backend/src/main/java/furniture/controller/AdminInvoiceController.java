@@ -31,6 +31,7 @@ import furniture.model.admin.invoice.PreviewInvoiceRequest;
 import furniture.service.AdminInvoiceService;
 import jakarta.validation.Valid;
 
+// API danh sách, lập hóa đơn, xem trước và tải PDF.
 @RestController
 @RequestMapping("/api/admin/invoices")
 @CrossOrigin(origins = "*")
@@ -42,6 +43,7 @@ public class AdminInvoiceController {
         this.adminInvoiceService = adminInvoiceService;
     }
 
+    // GET /api/admin/invoices — Nhận điều kiện lọc từ giao diện và trả kết quả truy vấn.
     @GetMapping
     public ResponseEntity<PageResponse<InvoiceSummaryDto>> getInvoices(
             @RequestParam(required = false) String search,
@@ -56,16 +58,19 @@ public class AdminInvoiceController {
         return ResponseEntity.ok(result);
     }
 
+    // GET /api/admin/invoices/counts — Trả số liệu tổng hợp để giao diện dựng bộ lọc theo trạng thái.
     @GetMapping("/counts")
     public ResponseEntity<InvoiceStatusCountDto> getStatusCounts() {
         return ResponseEntity.ok(adminInvoiceService.getStatusCounts());
     }
 
+    // GET /api/admin/invoices/eligible-orders — Lấy đơn đủ điều kiện lập hóa đơn để hiển thị trong danh sách chọn.
     @GetMapping("/eligible-orders")
     public ResponseEntity<List<EligibleOrderDto>> getEligibleOrders() {
         return ResponseEntity.ok(adminInvoiceService.getEligibleOrders());
     }
 
+    // GET /api/admin/invoices/{id} — Đọc hóa đơn và báo lỗi nếu mã chứng từ không còn tồn tại.
     @GetMapping("/{id}")
     public ResponseEntity<?> getInvoiceDetail(@PathVariable Long id) {
         try {
@@ -76,6 +81,7 @@ public class AdminInvoiceController {
         }
     }
 
+    // POST /api/admin/invoices/preview-calculation — Chuẩn bị bản xem trước dựa trên dữ liệu đơn trước khi lập hóa đơn.
     @PostMapping("/preview-calculation")
     public ResponseEntity<?> previewCalculation(@Valid @RequestBody PreviewInvoiceRequest req) {
         try {
@@ -86,6 +92,7 @@ public class AdminInvoiceController {
         }
     }
 
+    // POST /api/admin/invoices — Khóa đơn đã giao, chặn hóa đơn trùng và kiểm tra lại tổng tiền đã chốt.
     @PostMapping
     public ResponseEntity<?> createInvoice(
             @Valid @RequestBody CreateInvoiceRequest req,
@@ -107,6 +114,7 @@ public class AdminInvoiceController {
         }
     }
 
+    // GET /api/admin/invoices/{id}/pdf — Trả PDF theo ID hóa đơn để trình duyệt tải xuống.
     @GetMapping("/{id}/pdf")
     public ResponseEntity<?> printInvoicePdf(@PathVariable Long id) {
         try {
