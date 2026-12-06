@@ -163,32 +163,6 @@ export default function AdminPromotionManagement({ currentUser }) {
   })
   const [submittingOrderDiscount, setSubmittingOrderDiscount] = useState(false)
 
-  // Top-Level Main View: 'programs' | 'vouchers'
-  const [mainView, setMainView] = useState('programs')
-
-  // All Vouchers State (Centralized Voucher Hub)
-  const [allVouchers, setAllVouchers] = useState([])
-  const [loadingVouchers, setLoadingVouchers] = useState(false)
-  const [voucherSearch, setVoucherSearch] = useState('')
-  const [voucherStatusFilter, setVoucherStatusFilter] = useState('ALL')
-  const [copiedCode, setCopiedCode] = useState(null)
-
-  // Edit Voucher Modal
-  const [editingVoucher, setEditingVoucher] = useState(null)
-  const [editVoucherForm, setEditVoucherForm] = useState({
-    discountPercent: 10,
-    minimumAmount: 0,
-    hasMaxDiscount: false,
-    maximumDiscount: '',
-    quantity: 100,
-    status: 'ACTIVE'
-  })
-  const [submittingEditVoucher, setSubmittingEditVoucher] = useState(false)
-
-  // Quick Create Voucher Modal
-  const [showQuickCreateVoucherModal, setShowQuickCreateVoucherModal] = useState(false)
-  const [quickVoucherTargetProgramId, setQuickVoucherTargetProgramId] = useState('')
-
   // Voucher form
   const [showVoucherPage, setShowVoucherPage] = useState(false)
   const [voucherProgramFilter, setVoucherProgramFilter] = useState('')
@@ -288,8 +262,8 @@ export default function AdminPromotionManagement({ currentUser }) {
   const [deleteError, setDeleteError] = useState('')
   const [submittingDelete, setSubmittingDelete] = useState(false)
 
-  const modalOpen = showProgramModal || showDetailModal || !!deletingProgram || !!deletingVoucher || !!editingVoucher || showQuickCreateVoucherModal
-  const saving = submittingProgram || submittingDelete || submittingVoucher || submittingProductDiscount || submittingOrderDiscount || submittingEditVoucher
+  const modalOpen = showProgramModal || showDetailModal || !!deletingProgram || !!deletingVoucher
+  const saving = submittingProgram || submittingDelete || submittingVoucher || submittingProductDiscount || submittingOrderDiscount
   useEffect(() => () => clearTimeout(toastTimer.current), [])
 
   useEffect(() => {
@@ -311,8 +285,6 @@ export default function AdminPromotionManagement({ currentUser }) {
         setShowProgramModal(false)
         setShowDetailModal(false)
         setDeletingProgram(null)
-        setEditingVoucher(null)
-        setShowQuickCreateVoucherModal(false)
       }
       if (event.key === 'Tab') {
         const items = focusable()
@@ -419,29 +391,9 @@ export default function AdminPromotionManagement({ currentUser }) {
     }
   }
 
-  // Fetch all vouchers for Central Hub
-  const fetchAllVouchers = async () => {
-    setLoadingVouchers(true)
-    try {
-      const baseUrl = getApiBaseUrl()
-      const res = await fetch(`${baseUrl}/api/admin/promotions/vouchers`, {
-        headers: getApiHeaders()
-      })
-      if (res.ok) {
-        const data = await res.json()
-        setAllVouchers(Array.isArray(data) ? data : [])
-      }
-    } catch (err) {
-      console.error('Lỗi tải danh sách voucher toàn hệ thống:', err)
-    } finally {
-      setLoadingVouchers(false)
-    }
-  }
-
   useEffect(() => {
     fetchPrograms()
     fetchProducts()
-    fetchAllVouchers()
   }, [])
 
   useEffect(() => { setPage(1) }, [searchKeyword, statusFilter, timeFilter, pageSize])
@@ -786,83 +738,7 @@ export default function AdminPromotionManagement({ currentUser }) {
     }
   }
 
-  // Copy voucher code helper
-  const handleCopyCode = async (code) => {
-    if (!code) return
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(code)
-      }
-      setCopiedCode(code)
-      setTimeout(() => setCopiedCode(null), 2000)
-    } catch {
-      showToast(`Mã voucher: ${code}`)
-    }
-  }
-
-  // Open Quick Create Voucher (from Central Hub)
-  const handleOpenQuickCreateVoucher = () => {
-    const activeProg = programs.find(p => p.status === 'ACTIVE') || programs[0]
-    setQuickVoucherTargetProgramId(activeProg ? String(activeProg.id) : '')
-    setVoucherForm({
-      code: `FUNI${Math.floor(10 + Math.random() * 90)}`,
-      discountPercent: 10,
-      minimumAmount: 0,
-      hasMaxDiscount: false,
-      maximumDiscount: '',
-      quantity: 100,
-      status: 'ACTIVE'
-    })
-    setShowQuickCreateVoucherModal(true)
-  }
-
-  // Open Edit Voucher Modal
-  const handleOpenEditVoucher = (voucher) => {
-    setEditingVoucher(voucher)
-    const hasMax = voucher.maximumDiscount && Number(voucher.maximumDiscount) > 0
-    setEditVoucherForm({
-      discountPercent: voucher.discountPercent || 10,
-      minimumAmount: voucher.minimumAmount || 0,
-      hasMaxDiscount: !!hasMax,
-      maximumDiscount: hasMax ? voucher.maximumDiscount : '',
-      quantity: voucher.quantity || 100,
-      status: voucher.status || 'ACTIVE'
-    })
-  }
-
-  // Submit Edit Voucher
-  const handleUpdateVoucher = async (e) => {
-    e.preventDefault()
-    if (!editingVoucher) return
-    setSubmittingEditVoucher(true)
-    try {
-      const baseUrl = getApiBaseUrl()
-      const payload = {
-        discountPercent: Number(editVoucherForm.discountPercent),
-        minimumAmount: Number(editVoucherForm.minimumAmount) || 0,
-        maximumDiscount: editVoucherForm.hasMaxDiscount && editVoucherForm.maximumDiscount ? Number(editVoucherForm.maximumDiscount) : null,
-        quantity: Number(editVoucherForm.quantity) || 100,
-        status: editVoucherForm.status
-      }
-      const res = await fetch(`${baseUrl}/api/admin/promotions/vouchers/${editingVoucher.id}`, {
-        method: 'PUT',
-        headers: getApiHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(payload)
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Lỗi cập nhật voucher.')
-      showToast(`Đã cập nhật mã voucher ${editingVoucher.code} thành công!`)
-      setEditingVoucher(null)
-      refreshDetail()
-      fetchAllVouchers()
-    } catch (err) {
-      showToast(err.message, 'error')
-    } finally {
-      setSubmittingEditVoucher(false)
-    }
-  }
-
-  // Create Voucher (Supports both detail modal and quick create)
+  // Create Voucher
   const handleCreateVoucher = async (e, customProgramId = null) => {
     e.preventDefault()
     const targetProgId = customProgramId || voucherForm.programId || activeProgramId
@@ -905,12 +781,10 @@ export default function AdminPromotionManagement({ currentUser }) {
       showToast(voucherTarget?.mode === 'replace'
         ? `Đã tạo ${data.code} tạm ngưng thay thế ${voucherTarget.voucher.code}`
         : `Đã lưu voucher ${data.code} ở trạng thái tạm ngưng`)
-      setShowQuickCreateVoucherModal(false)
       if (voucherTypeFilter) setVoucherTypeFilter(payload.voucherType)
       setVoucherTarget(null)
       setVoucherForm(initialVoucherForm(voucherForm.programId, payload.voucherType === 'PRODUCT' ? 'VIP' : payload.voucherType))
       refreshDetail()
-      fetchAllVouchers()
       await fetchPrograms()
     } catch (err) {
       showToast(adminErrorMessage(err), 'error')
@@ -951,7 +825,6 @@ export default function AdminPromotionManagement({ currentUser }) {
       if (!res.ok) throw new Error(data.error || 'Không thể cập nhật trạng thái voucher.')
       showToast(`Voucher ${voucher.code} đã chuyển sang ${newStatus === 'ACTIVE' ? 'Đã kích hoạt' : 'Tạm ngưng'}!`)
       refreshDetail()
-      fetchAllVouchers()
       await fetchPrograms()
     } catch (err) {
       showToast(adminErrorMessage(err), 'error')
@@ -972,7 +845,6 @@ export default function AdminPromotionManagement({ currentUser }) {
       showToast(data.message || 'Đã xóa voucher thành công!')
       setDeletingVoucher(null)
       refreshDetail()
-      fetchAllVouchers()
       await fetchPrograms()
     } catch (err) {
       showToast(adminErrorMessage(err), 'error')
@@ -2110,286 +1982,6 @@ export default function AdminPromotionManagement({ currentUser }) {
                 Đóng
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: Chỉnh Sửa Voucher */}
-      {editingVoucher && (
-        <div className="admin-modal-overlay">
-          <div className="admin-modal-card" role="dialog" aria-modal="true" style={{ maxWidth: '480px' }}>
-            <div className="admin-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <div style={{ width: '32px', height: '32px', borderRadius: '6px', background: '#edf3ef', color: '#376757', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Edit2 size={18} />
-                </div>
-                <div>
-                  <h3 className="admin-modal-title">Chỉnh sửa Voucher {editingVoucher.code}</h3>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>Cập nhật phần trăm giảm giá & mức trần</p>
-                </div>
-              </div>
-              <button className="admin-modal-close" onClick={() => setEditingVoucher(null)}><X size={18} /></button>
-            </div>
-            <form onSubmit={handleUpdateVoucher}>
-              <div className="admin-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div>
-                  <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>% Giảm Giá (1% - 100%)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    className="admin-form-input"
-                    value={editVoucherForm.discountPercent}
-                    onChange={(e) => setEditVoucherForm({ ...editVoucherForm, discountPercent: e.target.value })}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>Đơn hàng tối thiểu (VNĐ)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="100000"
-                    className="admin-form-input"
-                    value={editVoucherForm.minimumAmount}
-                    onChange={(e) => setEditVoucherForm({ ...editVoucherForm, minimumAmount: e.target.value })}
-                  />
-                  <small style={{ color: '#64748b', fontSize: '0.75rem' }}>Để 0 nếu áp dụng cho mọi giá trị đơn hàng</small>
-                </div>
-
-                <div>
-                  <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>Mức trần giảm giá tối đa</label>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', cursor: 'pointer', color: '#1e293b' }}>
-                      <input
-                        type="checkbox"
-                        checked={!editVoucherForm.hasMaxDiscount}
-                        onChange={(e) => setEditVoucherForm({
-                          ...editVoucherForm,
-                          hasMaxDiscount: !e.target.checked,
-                          maximumDiscount: !e.target.checked ? (editVoucherForm.maximumDiscount || '1000000') : ''
-                        })}
-                      />
-                      <span style={{ fontWeight: 600, color: '#059669' }}>
-                        ✨ Không giới hạn mức giảm tối đa (Giảm đủ {editVoucherForm.discountPercent || 0}% giá trị đơn)
-                      </span>
-                    </label>
-
-                    {editVoucherForm.hasMaxDiscount && (
-                      <div>
-                        <input
-                          type="number"
-                          min="10000"
-                          step="100000"
-                          placeholder="VD: 1000000"
-                          className="admin-form-input"
-                          value={editVoucherForm.maximumDiscount}
-                          onChange={(e) => setEditVoucherForm({ ...editVoucherForm, maximumDiscount: e.target.value })}
-                          required={editVoucherForm.hasMaxDiscount}
-                        />
-                        <small style={{ color: '#64748b', fontSize: '0.75rem' }}>Số tiền giảm tối đa sẽ không vượt quá hạn mức này</small>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Calculation preview */}
-                <div style={{ fontSize: '0.8rem', color: '#475569', background: '#f1f5f9', padding: '0.55rem 0.8rem', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Sparkles size={14} style={{ color: '#d97706', flexShrink: 0 }} />
-                  <span>
-                    <strong>Cách tính:</strong> Đơn 4.000.000₫ sẽ được giảm <strong>{editVoucherForm.hasMaxDiscount && editVoucherForm.maximumDiscount && (4000000 * Number(editVoucherForm.discountPercent || 0) / 100) > Number(editVoucherForm.maximumDiscount) ? `${formatCurrency(editVoucherForm.maximumDiscount)} (chạm mức trần tối đa)` : `${formatCurrency(4000000 * Number(editVoucherForm.discountPercent || 0) / 100)} (đủ ${editVoucherForm.discountPercent}%)`}</strong>.
-                  </span>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                  <div>
-                    <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>Số lượng phát hành</label>
-                    <input
-                      type="number"
-                      min="1"
-                      className="admin-form-input"
-                      value={editVoucherForm.quantity}
-                      onChange={(e) => setEditVoucherForm({ ...editVoucherForm, quantity: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>Trạng thái</label>
-                    <select
-                      className="admin-form-input"
-                      value={editVoucherForm.status}
-                      onChange={(e) => setEditVoucherForm({ ...editVoucherForm, status: e.target.value })}
-                    >
-                      <option value="ACTIVE">Đang hoạt động</option>
-                      <option value="INACTIVE">Tạm dừng</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-              <div className="admin-modal-footer">
-                <button type="button" className="btn-admin btn-admin-secondary" onClick={() => setEditingVoucher(null)}>Hủy bỏ</button>
-                <button type="submit" className="btn-admin btn-admin-primary" disabled={submittingEditVoucher}>
-                  {submittingEditVoucher ? 'Đang lưu...' : 'Lưu Thay Đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: Phát Hành Voucher Mới Nhanh */}
-      {showQuickCreateVoucherModal && (
-        <div className="admin-modal-overlay">
-          <div className="admin-modal-card" role="dialog" aria-modal="true" style={{ maxWidth: '520px' }}>
-            <div className="admin-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <div style={{ width: '32px', height: '32px', borderRadius: '6px', background: '#edf3ef', color: '#376757', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Ticket size={18} />
-                </div>
-                <div>
-                  <h3 className="admin-modal-title">Phát hành Voucher Ưu Đãi Mới</h3>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>Tạo mã giảm giá áp dụng khi khách hàng thanh toán</p>
-                </div>
-              </div>
-              <button className="admin-modal-close" onClick={() => setShowQuickCreateVoucherModal(false)}><X size={18} /></button>
-            </div>
-            <form onSubmit={(e) => handleCreateVoucher(e, quickVoucherTargetProgramId)}>
-              <div className="admin-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div>
-                  <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>Chọn Chiến Dịch Khuyến Mãi Gắn Kèm</label>
-                  <select
-                    className="admin-form-input"
-                    value={quickVoucherTargetProgramId}
-                    onChange={(e) => setQuickVoucherTargetProgramId(e.target.value)}
-                    required
-                  >
-                    <option value="">-- Chọn chiến dịch khuyến mãi --</option>
-                    {programs.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        #{p.id} - {p.name} ({p.status === 'ACTIVE' ? 'Đang kích hoạt' : 'Bản nháp'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '0.75rem' }}>
-                  <div>
-                    <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>Mã Voucher</label>
-                    <input
-                      type="text"
-                      placeholder="VD: FUNI50"
-                      className="admin-form-input"
-                      style={{ textTransform: 'uppercase', fontWeight: 700 }}
-                      value={voucherForm.code}
-                      onChange={(e) => setVoucherForm({ ...voucherForm, code: e.target.value.toUpperCase() })}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>% Giảm Giá (1-100%)</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="100"
-                      className="admin-form-input"
-                      value={voucherForm.discountPercent}
-                      onChange={(e) => setVoucherForm({ ...voucherForm, discountPercent: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>Đơn hàng tối thiểu (VNĐ)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="100000"
-                    placeholder="VD: 0 hoặc 5000000"
-                    className="admin-form-input"
-                    value={voucherForm.minimumAmount}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, minimumAmount: e.target.value })}
-                  />
-                  <small style={{ color: '#64748b', fontSize: '0.75rem' }}>Nhập 0 nếu cho phép áp dụng cho mọi đơn hàng</small>
-                </div>
-
-                <div>
-                  <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>Mức trần giảm giá</label>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', cursor: 'pointer', color: '#1e293b' }}>
-                      <input
-                        type="checkbox"
-                        checked={!voucherForm.hasMaxDiscount}
-                        onChange={(e) => setVoucherForm({
-                          ...voucherForm,
-                          hasMaxDiscount: !e.target.checked,
-                          maximumDiscount: !e.target.checked ? (voucherForm.maximumDiscount || '1000000') : ''
-                        })}
-                      />
-                      <span style={{ fontWeight: 600, color: '#059669' }}>
-                        ✨ Không giới hạn mức giảm tối đa (Giảm đủ {voucherForm.discountPercent || 0}% giá trị đơn)
-                      </span>
-                    </label>
-
-                    {voucherForm.hasMaxDiscount && (
-                      <div>
-                        <input
-                          type="number"
-                          min="10000"
-                          step="100000"
-                          placeholder="VD: 1000000"
-                          className="admin-form-input"
-                          value={voucherForm.maximumDiscount}
-                          onChange={(e) => setVoucherForm({ ...voucherForm, maximumDiscount: e.target.value })}
-                          required={voucherForm.hasMaxDiscount}
-                        />
-                        <small style={{ color: '#64748b', fontSize: '0.75rem' }}>Số tiền giảm tối đa sẽ không vượt quá hạn mức này</small>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Calculation preview */}
-                <div style={{ fontSize: '0.8rem', color: '#475569', background: '#f1f5f9', padding: '0.55rem 0.8rem', borderRadius: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Sparkles size={14} style={{ color: '#d97706', flexShrink: 0 }} />
-                  <span>
-                    <strong>Cách tính:</strong> Đơn 4.000.000₫ sẽ được giảm <strong>{voucherForm.hasMaxDiscount && voucherForm.maximumDiscount && (4000000 * Number(voucherForm.discountPercent || 0) / 100) > Number(voucherForm.maximumDiscount) ? `${formatCurrency(voucherForm.maximumDiscount)} (chạm mức trần tối đa)` : `${formatCurrency(4000000 * Number(voucherForm.discountPercent || 0) / 100)} (đủ ${voucherForm.discountPercent}%)`}</strong>.
-                  </span>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                  <div>
-                    <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>Số lượng phát hành</label>
-                    <input
-                      type="number"
-                      min="1"
-                      className="admin-form-input"
-                      value={voucherForm.quantity}
-                      onChange={(e) => setVoucherForm({ ...voucherForm, quantity: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="admin-form-label" style={{ fontSize: '0.82rem' }}>Trạng thái</label>
-                    <select
-                      className="admin-form-input"
-                      value={voucherForm.status}
-                      onChange={(e) => setVoucherForm({ ...voucherForm, status: e.target.value })}
-                    >
-                      <option value="ACTIVE">Đang hoạt động</option>
-                      <option value="INACTIVE">Tạm dừng</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-              <div className="admin-modal-footer">
-                <button type="button" className="btn-admin btn-admin-secondary" onClick={() => setShowQuickCreateVoucherModal(false)}>Hủy bỏ</button>
-                <button type="submit" className="btn-admin btn-admin-primary" disabled={submittingVoucher}>
-                  {submittingVoucher ? 'Đang tạo...' : 'Phát Hành Voucher'}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

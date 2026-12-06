@@ -559,10 +559,16 @@ function App() {
                   phone: order.phone,
                   address: order.address,
                 },
-                paymentMethod: {
-                  id: 'cod',
-                  label: 'Thanh toán khi nhận hàng (COD)',
-                },
+                payment_method: order.payment_method || 'COD',
+                paymentMethod: order.payment_method === 'BANK_TRANSFER'
+                  ? {
+                      id: 'banking',
+                      label: 'Chuyển khoản ngân hàng (VietQR / Banking)',
+                    }
+                  : {
+                      id: 'cod',
+                      label: 'Thanh toán khi nhận hàng (COD)',
+                    },
               }
               setCompletedOrder(liveOrder)
               setOrderOpen(true)

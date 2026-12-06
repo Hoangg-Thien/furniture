@@ -20,6 +20,7 @@ import {
   EyeOff,
   Image as ImageIcon,
   Upload,
+  FileSpreadsheet,
   Star,
   Link,
   ChevronLeft,
@@ -29,6 +30,7 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { canManageProducts, canEditProductContent } from '../lib/adminPermissions'
 import ProductAuditDialog from './ProductAuditDialog'
+import ProductImportModal from './ProductImportModal'
 import { productImageUrl, validateProductImage } from '../lib/productImages'
 
 // Quản lý danh sách, tồn, thông tin sản phẩm và ảnh theo quyền của người dùng.
@@ -54,6 +56,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
 
   // Modals
   const [showProductModal, setShowProductModal] = useState(false)
+  const [showImportModal, setShowImportModal] = useState(false)
   const [editingProduct, setEditingProduct] = useState(null) // null = create, obj = edit
   const [productForm, setProductForm] = useState({
     name: '',
@@ -524,6 +527,15 @@ export default function AdminProductManagement({ currentUser, notificationTarget
             <RefreshCw size={16} className={loading ? 'spin' : ''} />
             <span>Làm Mới</span>
           </button>
+          {manageProducts && <button
+            type="button"
+            className="admin-btn admin-btn-outline"
+            onClick={() => setShowImportModal(true)}
+            title="Nhập hàng loạt sản phẩm từ file Excel"
+          >
+            <FileSpreadsheet size={16} />
+            <span>Nhập Excel</span>
+          </button>}
           {manageProducts && <button
             type="button"
             className="admin-btn admin-btn-accent"
@@ -1449,6 +1461,21 @@ export default function AdminProductManagement({ currentUser, notificationTarget
             </div>
           </div>
         </div>
+      )}
+      {showImportModal && (
+        <ProductImportModal
+          categories={categories}
+          onClose={() => setShowImportModal(false)}
+          onImported={(result) => {
+            setShowImportModal(false)
+            setPage(0)
+            fetchProducts(0)
+            const msg = result.skippedCount > 0
+              ? `Đã nhập ${result.importedCount} sản phẩm từ Excel (bỏ qua ${result.skippedCount} dòng lỗi).`
+              : `Đã nhập thành công ${result.importedCount} sản phẩm từ file Excel!`
+            showToast(msg)
+          }}
+        />
       )}
       {auditProduct && <ProductAuditDialog key={auditProduct.id} product={auditProduct} onClose={() => setAuditProduct(null)} />}
     </div>

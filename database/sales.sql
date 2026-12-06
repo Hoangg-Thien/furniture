@@ -94,6 +94,7 @@ CREATE TABLE "orders" (
   "total_amount" NUMERIC(15,2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
   "voucher_id" BIGINT,
   "discount_amount" NUMERIC(15,2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+  "payment_method" VARCHAR(50) NOT NULL DEFAULT 'COD',
   CONSTRAINT ck_orders_status CHECK (status IN ('PENDING','CONFIRMED','COMPLETED','CANCELLED')),
   CONSTRAINT ck_orders_staff CHECK (status IN ('PENDING','CANCELLED') OR staff_id IS NOT NULL)
 );

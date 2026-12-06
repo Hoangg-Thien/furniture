@@ -1,4 +1,3 @@
-import { VIP_TIER_LABELS } from '../../lib/vouchers'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { productImageUrl } from '../../lib/productImages'
 import {
@@ -37,7 +36,7 @@ import {
 import { createOrder, previewOrder, fetchOrderById, getOrderUrl } from '../../lib/orders'
 import CancelOrderDialog from './CancelOrderDialog'
 import OrderShippingInfo from './OrderShippingInfo'
-import { validateVoucherApi, fetchActiveVouchers } from '../../lib/vouchers'
+import { VIP_TIER_LABELS, validateVoucherApi, fetchActiveVouchers } from '../../lib/vouchers'
 import { FREE_SHIP_THRESHOLD, estimateShippingFee, voucherDiscount, suggestedVoucher as findSuggestedVoucher } from '../lib/checkout'
 import { CART_TIMEOUT_MS } from '../lib/cart'
 import { getAllProvinces, getDistricts, getWards, splitSavedAddress } from '../lib/vietnamLocations'
@@ -134,9 +133,9 @@ function OrderSummary({
     }
   }, [voucherPopupOpen])
 
-  const discount = Number(quote?.discountAmount || (appliedVoucher ? appliedVoucher.discountAmount : 0))
+  const discount = Number(quote?.discountAmount ?? appliedVoucher?.discountAmount ?? 0)
   const productDiscountAmount = Number(quote?.automaticDiscountAmount || 0)
-  const voucherDiscountAmount = Number(quote?.voucherDiscountAmount ?? (quote?.voucherId ? Math.max(0, discount - productDiscountAmount) : (appliedVoucher ? appliedVoucher.discountAmount : 0)))
+  const voucherDiscountAmount = Number(quote?.voucherDiscountAmount ?? (quote?.voucherId ? Math.max(0, discount - productDiscountAmount) : (appliedVoucher?.discountAmount ?? 0)))
   const rawSubtotal = Number(quote?.subtotal ?? subtotal)
   const subtotalAfterProductDiscount = Math.max(0, rawSubtotal - productDiscountAmount)
   const shippingBase = isCustomer ? rawSubtotal - discount : rawSubtotal
@@ -146,15 +145,18 @@ function OrderSummary({
 
   // Phân tích và tìm voucher tối ưu nhất
   const optimalAnalysis = useMemo(() => {
-    if (!Array.isArray(availableVouchers) || availableVouchers.length === 0 || subtotal <= 0) {
+    if (!Array.isArray(availableVouchers) || availableVouchers.length === 0 || rawSubtotal <= 0) {
       return { bestEligible: null, nextEligible: null, eligibleCount: 0 }
     }
 
     const evaluated = availableVouchers.map((v) => {
+      const choice = voucherChoices?.[v.id]
       const minAmt = Number(v.minimum_amount || 0)
-      const isEligible = subtotal >= minAmt
-      const savings = isEligible ? calculateVoucherDiscount(v, subtotal) : 0
-      const missing = isEligible ? 0 : Math.max(0, minAmt - subtotal)
+      const isEligible = choice ? Boolean(choice.quote) : rawSubtotal >= minAmt
+      const savings = isEligible
+        ? Number(choice?.quote?.voucherDiscountAmount ?? calculateVoucherDiscount(v, rawSubtotal))
+        : 0
+      const missing = isEligible ? 0 : Math.max(0, minAmt - rawSubtotal)
       return { ...v, isEligible, savings, missing }
     })
 
@@ -163,7 +165,7 @@ function OrderSummary({
       .sort((a, b) => b.savings - a.savings)
 
     const ineligible = evaluated
-      .filter((v) => !v.isEligible)
+      .filter((v) => !v.isEligible && v.missing > 0)
       .sort((a, b) => a.missing - b.missing)
 
     return {
@@ -171,7 +173,7 @@ function OrderSummary({
       nextEligible: ineligible[0] || null,
       eligibleCount: eligible.length,
     }
-  }, [availableVouchers, subtotal])
+  }, [availableVouchers, voucherChoices, rawSubtotal])
 
   const { bestEligible, nextEligible } = optimalAnalysis
 
@@ -179,14 +181,14 @@ function OrderSummary({
     if (!appliedVoucher || !bestEligible) return false
     return (
       appliedVoucher.code === bestEligible.code ||
-      Number(appliedVoucher.discountAmount || 0) >= Number(bestEligible.savings || 0)
+      voucherDiscountAmount >= Number(bestEligible.savings || 0)
     )
-  }, [appliedVoucher, bestEligible])
+  }, [appliedVoucher, bestEligible, voucherDiscountAmount])
 
   const hasBetterVoucher = useMemo(() => {
-    if (!appliedVoucher || !bestEligible) return false
-    return Number(bestEligible.savings || 0) > Number(appliedVoucher.discountAmount || 0)
-  }, [appliedVoucher, bestEligible])
+    if (!appliedVoucher || !bestEligible || appliedVoucher.code === bestEligible.code) return false
+    return Number(bestEligible.savings || 0) > voucherDiscountAmount
+  }, [appliedVoucher, bestEligible, voucherDiscountAmount])
 
   const eligibleVouchers = useMemo(() => {
     if (!voucherChoices) return availableVouchers.filter(v => Number(v.minimum_amount || 0) <= subtotal)
@@ -335,7 +337,7 @@ function OrderSummary({
               <span>
                 Mã <strong>{bestEligible.code}</strong> giảm nhiều hơn! Tiết kiệm thêm{' '}
                 <strong className="text-emerald">
-                  +{formatPrice(bestEligible.savings - (appliedVoucher.discountAmount || 0))}
+                  +{formatPrice(Math.max(0, Number(bestEligible.savings || 0) - voucherDiscountAmount))}
                 </strong>
               </span>
             </div>
@@ -929,10 +931,12 @@ export default function OrderReviewPage({
     setVoucherError('')
   }
 
-  // Áp dụng nhanh từ gợi ý
+  // Áp dụng nhanh từ gợi ý (hỗ trợ cả mã string lẫn object voucher)
   function handleQuickApply(voucher) {
     if (!voucher) return
-    return handleApplyVoucher(voucher.code)
+    const code = typeof voucher === 'string' ? voucher : voucher.code
+    if (!code) return
+    return handleApplyVoucher(code)
   }
 
   // Đóng màn checkout và cập nhật trạng thái thông qua component cha.

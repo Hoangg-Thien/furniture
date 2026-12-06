@@ -22,7 +22,6 @@ import furniture.model.admin.promotion.CreateOrderDiscountRequest;
 import furniture.model.admin.promotion.CreateProductDiscountRequest;
 import furniture.model.admin.promotion.CreateProgramRequest;
 import furniture.model.admin.promotion.CreateVoucherRequest;
-import furniture.model.admin.promotion.UpdateVoucherRequest;
 import furniture.model.admin.promotion.OrderDiscountDto;
 import furniture.model.admin.promotion.ProductDiscountDto;
 import furniture.model.admin.promotion.ProgramDetailResponse;
@@ -230,31 +229,9 @@ public class AdminPromotionController {
 
     // PUT /api/admin/promotions/vouchers/{voucherId} — Cập nhật cấu hình của voucher còn đủ điều kiện chỉnh sửa.
     @PutMapping("/vouchers/{voucherId}")
-    public ResponseEntity<?> updateVoucher(@PathVariable Long voucherId, @RequestBody Map<String, Object> body) {
+    public ResponseEntity<?> updateVoucher(@PathVariable Long voucherId, @Valid @RequestBody CreateVoucherRequest req) {
         try {
-            if (body.containsKey("code") && body.get("code") != null && !body.get("code").toString().isBlank()) {
-                String code = (String) body.get("code");
-                java.math.BigDecimal discountPercent = body.get("discountPercent") != null ? new java.math.BigDecimal(body.get("discountPercent").toString()) : null;
-                java.math.BigDecimal minimumAmount = body.get("minimumAmount") != null ? new java.math.BigDecimal(body.get("minimumAmount").toString()) : null;
-                java.math.BigDecimal maximumDiscount = body.get("maximumDiscount") != null && !body.get("maximumDiscount").toString().isBlank() ? new java.math.BigDecimal(body.get("maximumDiscount").toString()) : null;
-                Integer quantity = body.get("quantity") != null ? Integer.valueOf(body.get("quantity").toString()) : null;
-                java.time.LocalDateTime startDate = body.get("startDate") != null && !body.get("startDate").toString().isBlank() ? java.time.LocalDateTime.parse(body.get("startDate").toString().replace(" ", "T")) : null;
-                java.time.LocalDateTime endDate = body.get("endDate") != null && !body.get("endDate").toString().isBlank() ? java.time.LocalDateTime.parse(body.get("endDate").toString().replace(" ", "T")) : null;
-                String status = (String) body.get("status");
-                String voucherType = (String) body.get("voucherType");
-                Long productId = body.get("productId") != null ? Long.valueOf(body.get("productId").toString()) : null;
-                String customerTier = (String) body.get("customerTier");
-                CreateVoucherRequest req = new CreateVoucherRequest(code, discountPercent, minimumAmount, maximumDiscount, quantity, startDate, endDate, status, voucherType, productId, customerTier);
-                return ResponseEntity.ok(adminPromotionService.updateVoucher(voucherId, req));
-            } else {
-                java.math.BigDecimal discountPercent = body.get("discountPercent") != null ? new java.math.BigDecimal(body.get("discountPercent").toString()) : null;
-                java.math.BigDecimal minimumAmount = body.get("minimumAmount") != null ? new java.math.BigDecimal(body.get("minimumAmount").toString()) : null;
-                java.math.BigDecimal maximumDiscount = body.get("maximumDiscount") != null && !body.get("maximumDiscount").toString().isBlank() ? new java.math.BigDecimal(body.get("maximumDiscount").toString()) : null;
-                Integer quantity = body.get("quantity") != null ? Integer.valueOf(body.get("quantity").toString()) : null;
-                String status = (String) body.get("status");
-                UpdateVoucherRequest req = new UpdateVoucherRequest(discountPercent, minimumAmount, maximumDiscount, quantity, status);
-                return ResponseEntity.ok(adminPromotionService.updateVoucher(voucherId, req));
-            }
+            return ResponseEntity.ok(adminPromotionService.updateVoucher(voucherId, req));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         } catch (IllegalStateException ex) {
