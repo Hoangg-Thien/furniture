@@ -18,7 +18,6 @@ import {
   Phone,
   RefreshCw,
   Search,
-  ShoppingCart,
   Sparkles,
   Tag,
   User,
@@ -56,7 +55,7 @@ export default function AdminCustomerManagement({ currentUser }) {
   const [selectedCustomer, setSelectedCustomer] = useState(null)
   const [customerDetail, setCustomerDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  const [activeTab, setActiveTab] = useState('profile') // 'profile' | 'orders' | 'cart'
+  const [activeTab, setActiveTab] = useState('profile') // 'profile' | 'orders'
 
   // Edit form state in Profile Tab
   const [editForm, setEditForm] = useState({
@@ -728,13 +727,6 @@ export default function AdminCustomerManagement({ currentUser }) {
                 <Package size={16} />
                 <span>Lịch Sử Đơn Hàng ({customerDetail?.orders?.length || 0})</span>
               </button>
-              <button
-                className={`customer-tab-btn ${activeTab === 'cart' ? 'active' : ''}`}
-                onClick={() => setActiveTab('cart')}
-              >
-                <ShoppingCart size={16} />
-                <span>Giỏ Hàng Quan Tâm ({customerDetail?.cartItems?.length || 0})</span>
-              </button>
             </div>
 
             {/* Tab Body */}
@@ -823,10 +815,6 @@ export default function AdminCustomerManagement({ currentUser }) {
                           <Package size={15} />
                           <span>Đơn hoàn thành: <strong>{customerDetail?.completedOrders} đơn</strong></span>
                         </div>
-                        <div className="meta-item">
-                          <Armchair size={15} />
-                          <span>Món trong giỏ hàng: <strong>{customerDetail?.cartItems?.length || 0} món</strong></span>
-                        </div>
                       </div>
 
                       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px' }}>
@@ -914,77 +902,6 @@ export default function AdminCustomerManagement({ currentUser }) {
                             )}
                           </div>
                         ))
-                      )}
-                    </div>
-                  )}
-
-                  {/* TAB 3: GIỎ HÀNG QUAN TÂM */}
-                  {activeTab === 'cart' && (
-                    <div className="drawer-cart-view">
-                      <div className="cart-telesale-banner">
-                        <ShoppingCart size={18} color="var(--admin-accent)" />
-                        <div>
-                          <strong>Gợi ý tư vấn (Telesale):</strong> Đây là các sản phẩm khách đã thêm vào giỏ nhưng chưa hoàn tất đặt hàng. Nhân viên có thể liên hệ để tư vấn kích thước, chất liệu hoặc cung cấp mã giảm giá để chốt đơn.
-                        </div>
-                      </div>
-
-                      {!customerDetail?.cartItems || customerDetail.cartItems.length === 0 ? (
-                        <div className="empty-tab-box">
-                          <ShoppingCart size={36} color="var(--admin-text-muted)" />
-                          <p>Giỏ hàng của khách hàng hiện đang trống.</p>
-                        </div>
-                      ) : (
-                        <div className="cart-items-table-container">
-                          <table className="cart-items-table">
-                            <thead>
-                              <tr>
-                                <th>Sản phẩm nội thất</th>
-                                <th>Đơn vị</th>
-                                <th style={{ textAlign: 'right' }}>Đơn giá</th>
-                                <th style={{ textAlign: 'center' }}>Số lượng</th>
-                                <th style={{ textAlign: 'right' }}>Thành tiền</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {customerDetail.cartItems.map((item) => (
-                                <tr key={item.productId}>
-                                  <td>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                      {item.imageUrl ? (
-                                        <img src={productImageUrl(item.imageUrl)} alt="" className="item-thumb" />
-                                      ) : (
-                                        <div className="item-thumb placeholder">
-                                          <Armchair size={16} />
-                                        </div>
-                                      )}
-                                      <strong style={{ fontSize: '0.88rem', color: 'var(--admin-text-main)' }}>
-                                        {item.productName}
-                                      </strong>
-                                    </div>
-                                  </td>
-                                  <td>{item.productUnit || 'Bộ'}</td>
-                                  <td style={{ textAlign: 'right' }}>{formatMoney(item.unitPrice)}</td>
-                                  <td style={{ textAlign: 'center' }}>{item.quantity}</td>
-                                  <td style={{ textAlign: 'right', color: 'var(--admin-accent)' }}>
-                                    {formatMoney(item.amount)}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                            <tfoot>
-                              <tr>
-                                <td colSpan={4} style={{ textAlign: 'right', fontWeight: 700, padding: '16px' }}>
-                                  Tổng giá trị giỏ hàng quan tâm:
-                                </td>
-                                <td style={{ textAlign: 'right', fontSize: '1.05rem', color: 'var(--admin-primary)', padding: '16px' }}>
-                                  {formatMoney(
-                                    customerDetail.cartItems.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0)
-                                  )}
-                                </td>
-                              </tr>
-                            </tfoot>
-                          </table>
-                        </div>
                       )}
                     </div>
                   )}

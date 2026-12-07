@@ -1577,54 +1577,6 @@
   color: var(--admin-text-main);
 }
 
-/* Tab 3: Cart View */
-.cart-telesale-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 18px;
-  background: #FFFBEB;
-  border-left: 4px solid var(--admin-accent);
-  border-radius: var(--admin-radius-sm);
-  font-size: 0.84rem;
-  color: #92400E;
-  margin-bottom: 20px;
-  line-height: 1.45;
-}
-
-.cart-items-table-container {
-  border: 1px solid var(--admin-border);
-  border-radius: var(--admin-radius-sm);
-  overflow: hidden;
-}
-
-.cart-items-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.86rem;
-}
-
-.cart-items-table th {
-  background: #F8FAFC;
-  padding: 12px 14px;
-  font-weight: 700;
-  font-size: 0.78rem;
-  color: var(--admin-text-muted);
-  text-transform: uppercase;
-  border-bottom: 1px solid var(--admin-border);
-}
-
-.cart-items-table td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--admin-border-light);
-  vertical-align: middle;
-}
-
-.cart-items-table tfoot td {
-  background: #F8FAFC;
-  border-top: 2px solid var(--admin-border);
-}
-
 .empty-tab-box {
   text-align: center;
   padding: 48px 16px;

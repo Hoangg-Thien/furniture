@@ -19,6 +19,5 @@ public record CustomerDetailResponse(
     String customerTier,
     Boolean isUserActive,
     LocalDateTime createdAt,
-    List<CustomerOrderDto> orders,
-    List<CustomerCartItemDto> cartItems
+    List<CustomerOrderDto> orders
 ) {}
