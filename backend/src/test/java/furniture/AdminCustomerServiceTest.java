@@ -65,7 +65,6 @@ public class AdminCustomerServiceTest {
         when(adminCustomerRepository.findCustomerByIdWithStats(customerId)).thenReturn(Optional.of(map));
 
         when(adminCustomerRepository.findOrdersByCustomerId(customerId)).thenReturn(Collections.emptyList());
-        when(adminCustomerRepository.findCartItemsByCustomerId(customerId)).thenReturn(Collections.emptyList());
 
         CustomerDetailResponse detail = adminCustomerService.getCustomerDetail(customerId);
 

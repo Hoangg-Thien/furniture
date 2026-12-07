@@ -15,11 +15,10 @@ import org.springframework.stereotype.Repository;
 
 import furniture.model.admin.PageResponse;
 import furniture.model.CustomerTier;
-import furniture.model.admin.customer.CustomerCartItemDto;
 import furniture.model.admin.customer.CustomerOrderDto;
 import furniture.model.admin.customer.CustomerTableItemDto;
 
-// SQL hồ sơ khách, giỏ theo dữ liệu DB và thống kê đơn mua.
+// SQL hồ sơ khách và thống kê đơn mua.
 @Repository
 public class AdminCustomerRepository {
 
@@ -200,31 +199,6 @@ public class AdminCustomerRepository {
         }
 
         return result;
-    }
-
-    // Đọc các dòng từ carts và cart_items thuộc hồ sơ khách.
-    public List<CustomerCartItemDto> findCartItemsByCustomerId(Long customerId) {
-        String sql = """
-                SELECT ci.product_id, p.name AS product_name, p.unit AS product_unit,
-                       p.selling_price AS unit_price, p.image_url, ci.quantity,
-                       (ci.quantity * p.selling_price) AS amount
-                FROM public.carts c
-                JOIN public.cart_items ci ON ci.cart_id = c.id
-                JOIN public.products p ON p.id = ci.product_id
-                WHERE c.customer_id = ?
-                ORDER BY p.id ASC
-                """;
-
-        return jdbcTemplate.query(sql, (rs, rowNum) -> {
-            Long productId = rs.getLong("product_id");
-            String productName = rs.getString("product_name");
-            String productUnit = rs.getString("product_unit");
-            BigDecimal unitPrice = rs.getBigDecimal("unit_price");
-            String imageUrl = rs.getString("image_url");
-            Integer quantity = rs.getInt("quantity");
-            BigDecimal amount = rs.getBigDecimal("amount");
-            return new CustomerCartItemDto(productId, productName, productUnit, unitPrice, imageUrl, quantity, amount);
-        }, customerId);
     }
 
     // Phát hiện email trùng với hồ sơ khách khác.

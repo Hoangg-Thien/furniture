@@ -35,7 +35,7 @@ try {
   const edit = id => page.locator('tr').filter({ hasText: `Customer ${id}` }).getByRole('button', { name: 'Sửa', exact: true })
   const close = () => page.locator('.modal-close-btn').click()
   const nameInput = () => page.locator('.drawer-form input').first()
-  const detail = id => ({ ...customers[id - 1], phone: `090000000${id}`, email: `c${id}@example.test`, address: `Street ${id}`, orders: [], cartItems: [] })
+  const detail = id => ({ ...customers[id - 1], phone: `090000000${id}`, email: `c${id}@example.test`, address: `Street ${id}`, orders: [] })
 
   await edit(1).click()
   await page.waitForFunction(() => window.calls.length === 2)

@@ -11,14 +11,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import furniture.model.CustomerTier;
 import furniture.model.admin.PageResponse;
-import furniture.model.admin.customer.CustomerCartItemDto;
 import furniture.model.admin.customer.CustomerDetailResponse;
 import furniture.model.admin.customer.CustomerOrderDto;
 import furniture.model.admin.customer.CustomerTableItemDto;
 import furniture.model.admin.customer.UpdateCustomerRequest;
 import furniture.repository.AdminCustomerRepository;
 
-// Điều phối tra cứu hồ sơ, đơn và dữ liệu giỏ của khách trong quản trị.
+// Điều phối tra cứu hồ sơ và lịch sử đơn của khách trong quản trị.
 @Service
 public class AdminCustomerService {
 
@@ -34,7 +33,7 @@ public class AdminCustomerService {
         return adminCustomerRepository.searchCustomers(keyword, tier, minSpent, maxSpent, page, size);
     }
 
-    // Ghép hồ sơ, thống kê mua hàng, các đơn và dòng giỏ cho màn chi tiết.
+    // Ghép hồ sơ, thống kê mua hàng và các đơn cho màn chi tiết.
     public CustomerDetailResponse getCustomerDetail(Long customerId) {
         if (customerId == null) {
             throw new IllegalArgumentException("ID khách hàng không hợp lệ");
@@ -61,12 +60,11 @@ public class AdminCustomerService {
         String customerTier = CustomerTier.forSpend(totalSpent).name();
 
         List<CustomerOrderDto> orders = adminCustomerRepository.findOrdersByCustomerId(customerId);
-        List<CustomerCartItemDto> cartItems = adminCustomerRepository.findCartItemsByCustomerId(customerId);
 
         return new CustomerDetailResponse(
                 id, userId, username, fullName, phone, email, address,
                 totalOrders, completedOrders, totalSpent, customerTier, isUserActive, createdAt,
-                orders, cartItems);
+                orders);
     }
 
     // Kiểm tra dữ liệu hồ sơ và email trùng trước khi cập nhật.
