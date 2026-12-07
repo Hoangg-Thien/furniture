@@ -1,3 +1,4 @@
+// Kiểm tra các mục quản trị và thao tác hiển thị theo quyền.
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +23,7 @@ const product = await api('/api/admin/products', 'POST', { name: `UI chair ${suf
 const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true })
 let activePage
 try {
-  for (const [staffType, count, landing] of [['SALES', 4, 'orders'], ['WAREHOUSE', 3, 'suppliers'], ['CONTENT', 1, 'products'], ['ADMIN', 11, 'dashboard']]) {
+  for (const [staffType, count, landing] of [['SALES', 5, 'orders'], ['WAREHOUSE', 3, 'suppliers'], ['CONTENT', 1, 'products'], ['ADMIN', 11, 'dashboard']]) {
     const username = staffType === 'ADMIN' ? 'admin01' : `ui_${staffType.toLowerCase()}_${suffix}`
     if (staffType !== 'ADMIN') await api('/api/admin/staff', 'POST', { username, password: 'QaPass123!', fullName: `UI ${staffType}`, staffType })
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
@@ -68,7 +69,7 @@ try {
     row = page.locator('.admin-table tbody tr').filter({ hasText: suffix }).first()
     if (!editable) {
       await row.getByRole('button', { name: 'Ảnh', exact: true }).click()
-      await page.getByRole('dialog', { name: 'Album ảnh sản phẩm' }).waitFor()
+      await page.getByRole('dialog', { name: 'Thư viện ảnh sản phẩm' }).waitFor()
       assert.equal(await page.locator('.gallery-upload-zone').count(), 0)
       await page.getByRole('dialog').getByRole('button', { name: 'Đóng', exact: true }).first().click()
     }
@@ -81,13 +82,13 @@ try {
       assert(searchedModules.every(module => module === 'products'))
       await page.keyboard.press('Escape')
       await page.evaluate(() => {
-        const user = JSON.parse(localStorage.getItem('furniture_admin_user'))
-        localStorage.setItem('furniture_admin_user', JSON.stringify({ ...user, role: 'ADMIN', staffType: 'WAREHOUSE' }))
+        const user = JSON.parse(sessionStorage.getItem('furniture_admin_user'))
+        sessionStorage.setItem('furniture_admin_user', JSON.stringify({ ...user, role: 'ADMIN', staffType: 'WAREHOUSE' }))
       })
       await page.reload({ waitUntil: 'domcontentloaded' })
       await page.locator('.admin-navbar').waitFor()
       assert.equal(await page.locator('.admin-nav-item').count(), 1, 'Changing localStorage must not grant admin access')
-      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('furniture_admin_user')).staffType), 'CONTENT')
+      assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem('furniture_admin_user')).staffType), 'CONTENT')
     }
     await page.screenshot({ path: fileURLToPath(new URL(`${staffType.toLowerCase()}.png`, artifacts)), fullPage: true, animations: 'disabled' })
     if (staffType === 'WAREHOUSE') {
@@ -110,7 +111,7 @@ try {
       await page.getByLabel('Vị trí công việc', { exact: true }).selectOption('CONTENT')
       await page.getByRole('button', { name: 'Xác Nhận Tạo Nhân Viên', exact: true }).click()
       await page.locator('.admin-modal-card').waitFor({ state: 'detached' })
-      await page.getByPlaceholder('Tìm nhân viên theo Họ tên, SĐT, Email, Username...').fill(`ui_assigned_${suffix}`)
+      await page.getByPlaceholder('Tìm theo họ tên, số điện thoại, email, tên đăng nhập...').fill(`ui_assigned_${suffix}`)
       const staffRow = page.locator('tbody tr').filter({ hasText: `Assigned ${suffix}` })
       await staffRow.waitFor()
       await staffRow.getByRole('button', { name: /Sửa/ }).click()

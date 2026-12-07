@@ -1,13 +1,15 @@
 package furniture.util;
 
-import java.io.IOException;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonDeserializer;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
 
-public class IntegerQuantityDeserializer extends JsonDeserializer<Integer> {
+// Giữ số lượng ở dạng số nguyên ngay tại bước đọc JSON.
+public class IntegerQuantityDeserializer extends ValueDeserializer<Integer> {
+    // Kiểm tra kiểu token trước khi đọc số lượng để tránh chấp nhận số có phần thập phân.
     @Override
-    public Integer deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+    public Integer deserialize(JsonParser parser, DeserializationContext context) throws JacksonException {
         if (!parser.isExpectedNumberIntToken()) {
             return (Integer) context.handleUnexpectedToken(Integer.class, parser);
         }

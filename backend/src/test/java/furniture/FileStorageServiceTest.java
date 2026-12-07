@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import furniture.service.FileStorageService;
 
+// Kiểm tra quy tắc chấp nhận file ảnh tải lên.
 class FileStorageServiceTest {
     @Test
     void storesImageBytesWithSafeGeneratedNameInsteadOfUntrustedExtension() throws Exception {

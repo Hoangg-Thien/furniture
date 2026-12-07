@@ -12,6 +12,7 @@ import furniture.repository.AdminActivityRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+// Ghi hoạt động của nhân viên sau khi request quản trị hoàn tất.
 @Component
 public class AdminActivityInterceptor implements HandlerInterceptor {
     private static final Logger log = LoggerFactory.getLogger(AdminActivityInterceptor.class);
@@ -23,6 +24,7 @@ public class AdminActivityInterceptor implements HandlerInterceptor {
 
     public AdminActivityInterceptor(AdminActivityRepository activities) { this.activities = activities; }
 
+    // Chỉ tạo thông báo cho thao tác thay đổi dữ liệu thành công thuộc các module được theo dõi.
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception exception) {
         AdminIdentity actor = (AdminIdentity) request.getAttribute(AdminIdentity.ATTRIBUTE);

@@ -13,6 +13,7 @@ import furniture.model.admin.UserSummaryResponse;
 import furniture.repository.AdminUserRepository;
 import furniture.util.PasswordUtil;
 
+// Quản lý tài khoản ở khu quản trị, gồm trạng thái và đặt lại mật khẩu.
 @Service
 public class AdminUserService {
 
@@ -24,10 +25,12 @@ public class AdminUserService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Tra tài khoản theo từ khóa, vai trò và trạng thái.
     public PageResponse<UserSummaryResponse> searchUsers(String keyword, String role, Boolean isActive, int page, int size) {
         return adminUserRepository.searchUsers(keyword, role, isActive, page, size);
     }
 
+    // Kiểm tra tài khoản mới trước khi ghi thông tin đăng nhập.
     @Transactional
     public UserSummaryResponse createUser(CreateUserRequest request) {
         if (request.username() == null || request.username().trim().length() < 4) {
@@ -47,7 +50,7 @@ public class AdminUserService {
             throw new IllegalArgumentException("Vai trò không hợp lệ: " + role);
         }
 
-        String passwordHash = PasswordUtil.hash(request.password().trim());
+        String passwordHash = PasswordUtil.hashPassword(request.password().trim());
         Long userId = adminUserRepository.insertUser(username, passwordHash, role, true);
 
         // Khởi tạo bản ghi tương ứng trong bảng staff / admins / customers nếu cần
@@ -67,6 +70,7 @@ public class AdminUserService {
         return new UserSummaryResponse(userId, username, role, true, LocalDateTime.now());
     }
 
+    // Đổi trạng thái tài khoản sau khi kiểm tra các ràng buộc quản trị.
     @Transactional
     public boolean toggleActiveStatus(Long targetUserId, Long currentLoggedInUserId) {
         if (targetUserId == null) {
@@ -88,6 +92,7 @@ public class AdminUserService {
         return newStatus;
     }
 
+    // Băm mật khẩu mới trước khi ghi xuống cơ sở dữ liệu.
     @Transactional
     public void resetPassword(Long userId, String newPassword) {
         if (userId == null) {
@@ -100,7 +105,7 @@ public class AdminUserService {
         adminUserRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Tài khoản không tồn tại với ID: " + userId));
 
-        String hashed = PasswordUtil.hash(newPassword.trim());
+        String hashed = PasswordUtil.hashPassword(newPassword.trim());
         adminUserRepository.updatePassword(userId, hashed);
         jdbcTemplate.update("DELETE FROM public.admin_sessions WHERE user_id = ?", userId);
     }

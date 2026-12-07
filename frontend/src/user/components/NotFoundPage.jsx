@@ -1,6 +1,8 @@
 import { Armchair, Home } from 'lucide-react'
 
+// Hiển thị giao diện cho đường dẫn cửa hàng không hợp lệ.
 export default function NotFoundPage({ onBackToStore }) {
+  // Đưa khách từ trang lỗi trở về cửa hàng.
   const handleGoHome = () => {
     if (onBackToStore) {
       onBackToStore()

@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+// Kiểm tra và quản lý ảnh sản phẩm được tải lên máy chủ.
 @Service
 public class FileStorageService {
 
@@ -30,6 +31,7 @@ public class FileStorageService {
         }
     }
 
+    // Kiểm tra loại và kích thước file trước khi lưu và trả đường dẫn ảnh.
     public String storeFile(MultipartFile file) {
         if (file.isEmpty()) {
             throw new IllegalArgumentException("File tải lên không có dữ liệu");

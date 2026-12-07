@@ -7,6 +7,7 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import furniture.repository.AdminProductRepository;
 
+// Kiểm tra truy vấn và dữ liệu sản phẩm quản trị.
 class AdminProductRepositoryTest {
     @Test
     void paginationAndMissingGalleryImagesAreHandledAsClientInput() {

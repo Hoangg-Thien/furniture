@@ -12,9 +12,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import furniture.model.CreateVoucherRequest;
+import furniture.model.CustomerTier;
 import furniture.model.ValidateVoucherRequest;
 import furniture.repository.VoucherRepository;
 
+// Đọc voucher hiện hành và xác định mã có áp dụng cho giỏ của khách hay không.
 @Service
 public class VoucherService {
 
@@ -24,20 +26,33 @@ public class VoucherService {
         this.voucherRepository = voucherRepository;
     }
 
+    // Lấy voucher đang hiệu lực, lọc mã theo hạng đối với voucher thành viên.
     public List<Map<String, Object>> getActiveVouchers(Long customerId) {
-        String tier = voucherRepository.findCustomerTier(customerId);
+        String tier = customerId == null ? null : voucherRepository.findCustomerTier(customerId);
         return getActiveVouchers().stream().filter(v -> !"VIP".equals(v.get("voucher_type"))
-                || v.getOrDefault("customer_tier", "VIP_DIAMOND").equals(tier)).toList();
+                || (tier != null && requiredTier(v).equals(tier))).toList();
     }
 
+    private static String requiredTier(Map<String, Object> voucher) {
+        return voucher.get("customer_tier") instanceof String tier && !tier.isBlank() ? tier : "VIP_DIAMOND";
+    }
+
+    // Kiểm tra khách đã đạt một hạng thành viên dùng trong tính phí vận chuyển.
+    boolean hasMemberTier(Long customerId) {
+        return CustomerTier.isVoucherTier(voucherRepository.findCustomerTier(customerId));
+    }
+
+    // Lấy voucher đang hiệu lực, lọc mã theo hạng đối với voucher thành viên.
     public List<Map<String, Object>> getActiveVouchers() {
         return voucherRepository.findActiveVouchers();
     }
 
+    // Đọc danh sách voucher cho màn quản trị.
     public List<Map<String, Object>> getAllVouchersForAdmin() {
         return voucherRepository.findAllVouchersForAdmin();
     }
 
+    // Duyệt voucher và cập nhật trạng thái chương trình theo luồng tương ứng.
     @Transactional
     public boolean approveVoucher(Long id) {
         voucherRepository.approveProgramByVoucherId(id);
@@ -45,15 +60,17 @@ public class VoucherService {
         return updatedVch > 0;
     }
 
+    // Từ chối voucher và cập nhật trạng thái liên quan.
     @Transactional
     public void rejectVoucher(Long id) {
         voucherRepository.rejectProgramByVoucherId(id);
         voucherRepository.rejectVoucher(id);
     }
 
+    // Chuẩn bị chương trình và dữ liệu mã theo yêu cầu tạo voucher.
     @Transactional
     public Map<String, Object> createVoucher(CreateVoucherRequest req) {
-        if (req == null || req.code() == null || req.code().trim().isEmpty() || req.code().trim().length() > 50) {
+        if (req == null || req.code() == null || req.code().isBlank()) {
             throw new IllegalArgumentException("Mã voucher không được để trống");
         }
         if (req.discountPercent() == null || req.discountPercent().compareTo(BigDecimal.ZERO) <= 0
@@ -61,9 +78,13 @@ public class VoucherService {
             throw new IllegalArgumentException("Phần trăm giảm giá phải từ 1 đến 100");
         }
 
-        if (!List.of("SILVER", "GOLD", "VIP_DIAMOND").contains(req.customerTier()))
+        if (!CustomerTier.isVoucherTier(req.customerTier()))
             throw new IllegalArgumentException("Hạng khách hàng không hợp lệ");
-        String cleanCode = req.code().trim().toUpperCase();
+        String cleanCode = req.code().trim().toUpperCase(java.util.Locale.ROOT);
+        if (cleanCode.length() > 50) throw new IllegalArgumentException("Mã voucher không được quá 50 ký tự");
+        if (CustomerTier.isDefaultVoucherCode(cleanCode)) {
+            throw new IllegalArgumentException("Mã voucher '" + cleanCode + "' là mã thành viên mặc định. Hãy nhập mã khác.");
+        }
         if (voucherRepository.countByCode(cleanCode) > 0) {
             throw new IllegalArgumentException("Mã voucher '" + cleanCode + "' đã tồn tại trên hệ thống");
         }
@@ -113,23 +134,28 @@ public class VoucherService {
                 "status", initialStatus);
     }
 
+    // Kiểm tra hiệu lực, điều kiện giỏ, phạm vi áp dụng và số tiền được giảm.
     public Map<String, Object> validateVoucher(ValidateVoucherRequest req) throws IllegalStateException {
         return validateVoucher(req, null);
     }
 
+    // Kiểm tra hiệu lực, điều kiện giỏ, phạm vi áp dụng và số tiền được giảm.
     public Map<String, Object> validateVoucher(ValidateVoucherRequest req, Long customerId) throws IllegalStateException {
         return validateVoucher(req, customerId, null);
     }
 
+    // Kiểm tra hiệu lực, điều kiện giỏ, phạm vi áp dụng và số tiền được giảm.
     public Map<String, Object> validateVoucher(ValidateVoucherRequest req, Long customerId,
             List<furniture.model.OrderItemDto> pricedOrderItems) throws IllegalStateException {
         return validateVoucher(req, customerId, pricedOrderItems, false);
     }
 
+    // Dùng cùng quy tắc tính mã cho tình huống xem thử của quản trị.
     public Map<String, Object> simulateVoucher(ValidateVoucherRequest req, Long customerId) {
         return validateVoucher(req, customerId, null, true);
     }
 
+    // Kiểm tra hiệu lực, điều kiện giỏ, phạm vi áp dụng và số tiền được giảm.
     private Map<String, Object> validateVoucher(ValidateVoucherRequest req, Long customerId,
             List<furniture.model.OrderItemDto> pricedOrderItems, boolean simulation) {
         if (req == null || req.code() == null || req.code().trim().isEmpty()) {
@@ -146,6 +172,17 @@ public class VoucherService {
         }
 
         Map<String, Object> v = rows.get(0);
+        String type = (String) v.getOrDefault("voucher_type", "ORDER");
+        if (!List.of("ORDER", "PRODUCT", "VIP").contains(type)) {
+            throw new IllegalArgumentException("Loại voucher không hợp lệ");
+        }
+        String requiredTier = requiredTier(v);
+        // Ẩn sự tồn tại của mã theo hạng với khách vãng lai hoặc tài khoản không đúng hạng áp dụng.
+        if (!simulation && "VIP".equals(type)
+                && (customerId == null || !requiredTier.equals(voucherRepository.findCustomerTier(customerId)))) {
+            throw new IllegalArgumentException("Mã voucher '" + req.code() + "' không tồn tại");
+        }
+
         String progStatus = (String) v.get("program_status");
         String vchStatus = (String) v.get("voucher_status");
         Boolean isExpired = (Boolean) v.get("is_expired");
@@ -176,13 +213,13 @@ public class VoucherService {
             throw new IllegalStateException("Voucher '" + req.code() + "' đã hết số lượng lượt dùng.");
         }
 
-        String type = (String) v.getOrDefault("voucher_type", "ORDER");
-        if (!List.of("ORDER", "PRODUCT", "VIP").contains(type)) {
-            throw new IllegalArgumentException("Loại voucher không hợp lệ");
-        }
-        if ("VIP".equals(type) && !v.getOrDefault("customer_tier", "VIP_DIAMOND").equals(voucherRepository.findCustomerTier(customerId))) {
-            throw new IllegalArgumentException(
-                    "Voucher không dành cho hạng khách hàng hiện tại");
+        if (simulation && "VIP".equals(type)) {
+            if (customerId == null) {
+                throw new IllegalArgumentException("Vui lòng nhập mã khách hàng để kiểm tra voucher theo hạng thành viên");
+            }
+            if (!requiredTier.equals(voucherRepository.findCustomerTier(customerId))) {
+                throw new IllegalArgumentException("Voucher không dành cho hạng khách hàng hiện tại");
+            }
         }
         BigDecimal eligibleAmount = subtotal;
         if (req.items() != null) {
@@ -260,6 +297,7 @@ public class VoucherService {
                 "finalTotal", subtotal.subtract(calculatedDiscount));
     }
 
+    // Định dạng số tiền để trả thông báo điều kiện voucher.
     private String formatMoney(BigDecimal amount) {
         if (amount == null)
             return "0₫";

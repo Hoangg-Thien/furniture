@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -21,7 +20,7 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.support.TransactionTemplate;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import furniture.model.admin.product.SaveProductRequest;
 import furniture.repository.AdminCategoryRepository;
 import furniture.repository.AdminProductRepository;
@@ -29,6 +28,7 @@ import furniture.repository.ProductAuditRepository;
 import furniture.service.AdminProductService;
 import furniture.service.FileStorageService;
 
+// Kiểm tra nhật ký sản phẩm và hành vi trong transaction.
 class ProductAuditTest {
     private EmbeddedDatabase database;
     private JdbcTemplate jdbc;

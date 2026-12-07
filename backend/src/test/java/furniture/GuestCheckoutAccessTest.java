@@ -1,6 +1,5 @@
 package furniture;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -26,6 +25,7 @@ import furniture.service.AdminSessionService;
 import furniture.service.OrderService;
 import furniture.util.PasswordUtil;
 
+// Kiểm tra quyền xem và hủy đơn của khách vãng lai.
 class GuestCheckoutAccessTest {
     private EmbeddedDatabase database;
     private MockMvc mvc;

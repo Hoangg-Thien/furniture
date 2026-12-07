@@ -2,6 +2,7 @@ package furniture.model;
 
 import java.math.BigDecimal;
 
+// Dữ liệu tạo voucher qua nhóm API /api/vouchers.
 public record CreateVoucherRequest(
         String programName,
         String description,

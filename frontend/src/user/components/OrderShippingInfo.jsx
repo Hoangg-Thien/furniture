@@ -1,8 +1,10 @@
 import { Truck } from 'lucide-react'
 import { getDeliveryEstimate } from '../lib/delivery.js'
 
+// Định dạng ngày từ dữ liệu API trước khi hiển thị.
 const formatDate = date => new Intl.DateTimeFormat('vi-VN', { timeZone: 'UTC' }).format(new Date(date))
 
+// Hiển thị người nhận, địa chỉ và thông tin giao gắn với đơn.
 export default function OrderShippingInfo({ order }) {
   if (order.status !== 'CONFIRMED' && order.status !== 'SHIPPING') return null
   const address = order.shippingInfo?.address || order.address || ''

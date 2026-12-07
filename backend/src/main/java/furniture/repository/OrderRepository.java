@@ -14,6 +14,7 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
 import furniture.model.OrderItemDto;
+// SQL báo giá, lưu đơn, cập nhật tồn và truy vấn lịch sử đơn của khách.
 @Repository
 public class OrderRepository {
 
@@ -23,6 +24,7 @@ public class OrderRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Tra hồ sơ khách liên kết với tài khoản trước khi gắn khách vào đơn.
     public Long findCustomerIdByUserId(Long userId) {
         if (userId == null || userId <= 0) return null;
         List<Long> ids = jdbcTemplate.query(
@@ -32,6 +34,7 @@ public class OrderRepository {
         return ids.isEmpty() ? null : ids.get(0);
     }
 
+    // Tạo hồ sơ riêng để gắn cho đơn của khách chưa đăng nhập.
     public Long insertGuestCustomer(String fullName, String phone, String address) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -46,27 +49,50 @@ public class OrderRepository {
         return keyHolder.getKey().longValue();
     }
 
+    // Đọc selling_price trong DB sau bước cập nhật tồn của lần đặt.
     public BigDecimal findProductPrice(Long productId) {
         return jdbcTemplate.queryForObject("SELECT selling_price FROM public.products WHERE id = ?", BigDecimal.class, productId);
     }
 
+    // Khóa bản ghi voucher theo ID rồi đọc mã để kiểm tra.
     public String findVoucherCode(Long voucherId) throws IllegalArgumentException {
         List<String> codes = jdbcTemplate.query("SELECT code FROM public.vouchers WHERE id = ? FOR UPDATE", (rs, row) -> rs.getString("code"), voucherId);
         if (codes.isEmpty()) throw new IllegalArgumentException("Voucher không tồn tại");
         return codes.get(0);
     }
 
+    // Đăng ký khóa đặt hàng duy nhất để các lần gửi lại không tạo hai đơn.
+    public boolean claimCheckout(String keyHash, String requestHash) {
+        return jdbcTemplate.update("""
+                INSERT INTO public.order_checkout_attempts (key_hash, request_hash) VALUES (?, ?)
+                ON CONFLICT DO NOTHING
+                """, keyHash, requestHash) == 1;
+    }
+
+    // Chỉ trả phản hồi đã lưu khi hash của yêu cầu cũng trùng.
+    public String checkoutResponse(String keyHash, String requestHash) {
+        return jdbcTemplate.query("SELECT response FROM public.order_checkout_attempts WHERE key_hash = ? AND request_hash = ?",
+                rs -> rs.next() ? rs.getString(1) : null, keyHash, requestHash);
+    }
+
+    // Ghi kết quả của lần đặt để trả lại nếu client thử lại.
+    public void saveCheckoutResponse(String keyHash, String response) {
+        jdbcTemplate.update("UPDATE public.order_checkout_attempts SET response = ? WHERE key_hash = ?", response, keyHash);
+    }
+
+    // Lưu mã băm dùng khi kiểm tra quyền xem và hủy đơn vãng lai.
     public void saveGuestToken(Long orderId, String tokenHash) {
         jdbcTemplate.update("UPDATE public.orders SET guest_token_hash = ? WHERE id = ?", tokenHash, orderId);
     }
 
+    // Ghi bản ghi tổng và thông tin người nhận ở bảng orders.
     public Long insertOrder(Long customerId, BigDecimal finalTotal, Long voucherId, BigDecimal discount, String shippingAddress,
             String fullName, String phone, String discountLabel) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(
                     "INSERT INTO public.orders (customer_id, order_date, status, total_amount, voucher_id, discount_amount, shipping_address, stock_deducted, recipient_name, recipient_phone, discount_label) " +
-                            "VALUES (?, date_trunc('second', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'PENDING', ?, ?, ?, ?, TRUE, ?, ?, ?)",
+                            "VALUES (?, date_trunc('second', CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR), 'PENDING', ?, ?, ?, ?, TRUE, ?, ?, ?)",
                     new String[] { "id" });
             ps.setLong(1, customerId);
             ps.setBigDecimal(2, finalTotal);
@@ -90,6 +116,7 @@ public class OrderRepository {
         return generatedId != null ? generatedId.longValue() : null;
     }
 
+    // Đọc giá để báo giá khi sản phẩm còn đang bán và đủ tồn.
     public BigDecimal findAvailableProductPrice(Long productId, int quantity) throws IllegalArgumentException {
         var prices = jdbcTemplate.queryForList("""
                 SELECT selling_price FROM public.products WHERE id = ?
@@ -99,10 +126,12 @@ public class OrderRepository {
         return prices.get(0);
     }
 
+    // Truy vấn các ứng viên ưu đãi theo sản phẩm hoặc giá trị giỏ.
     public List<Map<String, Object>> findBestPromotion(List<OrderItemDto> items, BigDecimal subtotal) {
         return findBestPromotion(items, subtotal, false);
     }
 
+    // Truy vấn các ứng viên ưu đãi theo sản phẩm hoặc giá trị giỏ.
     public List<Map<String, Object>> findBestPromotion(List<OrderItemDto> items, BigDecimal subtotal, boolean productOnly) {
         String values = items.stream().map(item -> "(CAST(? AS BIGINT), CAST(? AS INTEGER), CAST(? AS NUMERIC))")
                 .collect(Collectors.joining(","));
@@ -121,25 +150,26 @@ public class OrderRepository {
                            SUM(ROUND(l.unit_price * l.quantity * pd.discount_percent / 100, 0)) AS discount_amount
                     FROM lines l JOIN public.product_discounts pd ON pd.product_id = l.product_id
                     JOIN public.promotion_programs pp ON pp.id = pd.promotion_program_id
-                    WHERE pp.status = 'ACTIVE' AND CURRENT_TIMESTAMP BETWEEN pp.start_date AND pp.end_date
-                      AND CURRENT_TIMESTAMP BETWEEN pd.start_date AND pd.end_date
+                    WHERE pp.status = 'ACTIVE' AND CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) BETWEEN pp.start_date AND pp.end_date
+                      AND CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) BETWEEN pd.start_date AND pd.end_date
                     GROUP BY pp.id, pp.name
                     UNION ALL
                     SELECT pp.name AS discount_label, pp.id AS program_id, 'ORDER' AS promotion_type, ROUND(? * od.discount_percent / 100, 0) AS discount_amount
                     FROM public.order_discounts od JOIN public.promotion_programs pp ON pp.id = od.promotion_program_id
-                    WHERE ? = FALSE AND pp.status = 'ACTIVE' AND CURRENT_TIMESTAMP BETWEEN pp.start_date AND pp.end_date
-                      AND CURRENT_TIMESTAMP BETWEEN od.start_date AND od.end_date AND od.minimum_amount <= ?
+                    WHERE ? = FALSE AND pp.status = 'ACTIVE' AND CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) BETWEEN pp.start_date AND pp.end_date
+                      AND CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) BETWEEN od.start_date AND od.end_date AND od.minimum_amount <= ?
                 ) SELECT discount_label, discount_amount, promotion_type, program_id FROM candidates
                 WHERE discount_amount > 0 ORDER BY discount_amount DESC, discount_label, promotion_type LIMIT 1
                 """.formatted(values), params.toArray());
     }
 
+    // Tính ưu đãi sản phẩm theo từng dòng giỏ để đưa vào báo giá.
     public List<furniture.model.OrderItemDiscount> findProductDiscountLines(List<OrderItemDto> items) {
         var rates = jdbcTemplate.queryForList("""
                 SELECT pd.product_id, MAX(pd.discount_percent) AS discount_percent
                 FROM public.product_discounts pd JOIN public.promotion_programs pp ON pp.id = pd.promotion_program_id
-                WHERE pp.status = 'ACTIVE' AND CURRENT_TIMESTAMP BETWEEN pp.start_date AND pp.end_date
-                  AND CURRENT_TIMESTAMP BETWEEN pd.start_date AND pd.end_date
+                WHERE pp.status = 'ACTIVE' AND CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) BETWEEN pp.start_date AND pp.end_date
+                  AND CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) BETWEEN pd.start_date AND pd.end_date
                 GROUP BY pd.product_id
                 """);
         var result = new ArrayList<furniture.model.OrderItemDiscount>();
@@ -154,15 +184,16 @@ public class OrderRepository {
         return result;
     }
 
+    // Chỉ tăng lượt dùng khi voucher vẫn còn hợp lệ và còn lượt.
     public void incrementVoucherUsedQuantity(Long voucherId) throws IllegalArgumentException {
         if (voucherId != null && voucherId > 0) {
             int updated = jdbcTemplate.update("""
                     UPDATE public.vouchers SET used_quantity = used_quantity + 1
                     WHERE id = ? AND is_deleted = FALSE AND used_quantity < quantity AND status = 'ACTIVE'
-                      AND start_date <= CURRENT_TIMESTAMP AND end_date >= CURRENT_TIMESTAMP
+                      AND start_date <= CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) AND end_date >= CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)
                       AND EXISTS (SELECT 1 FROM public.promotion_programs pp
                           WHERE pp.id = promotion_program_id AND pp.status = 'ACTIVE'
-                            AND pp.start_date <= CURRENT_TIMESTAMP AND pp.end_date >= CURRENT_TIMESTAMP)
+                            AND pp.start_date <= CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) AND pp.end_date >= CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP))
                     """, voucherId);
             if (updated != 1) {
                 throw new IllegalArgumentException("Voucher không còn hiệu lực hoặc đã hết lượt dùng. Vui lòng chọn lại.");
@@ -170,6 +201,7 @@ public class OrderRepository {
         }
     }
 
+    // Ghi sản phẩm, số lượng, đơn giá đã chốt và thành tiền vào order_items.
     public void insertOrderItem(Long orderId, Long productId, Integer quantity, BigDecimal unitPrice, BigDecimal amount) {
         jdbcTemplate.update(
                 "INSERT INTO public.order_items (order_id, product_id, quantity, unit_price, amount) " +
@@ -177,6 +209,7 @@ public class OrderRepository {
                 orderId, productId, quantity, unitPrice, amount);
     }
 
+    // Đọc các đơn của một khách để dựng lịch sử mua hàng.
     public List<Map<String, Object>> findOrders(Long customerId) {
         String sql = """
                 SELECT o.id, o.customer_id, to_char(o.order_date, 'YYYY-MM-DD HH24:MI:SS') AS order_date,
@@ -197,6 +230,7 @@ public class OrderRepository {
                 : jdbcTemplate.queryForList(sql);
     }
 
+    // Lấy dòng sản phẩm của nhiều đơn trong một truy vấn.
     public List<Map<String, Object>> findOrderItemsByOrderIds(List<Long> orderIds) {
         if (orderIds == null || orderIds.isEmpty()) return Collections.emptyList();
         String inSql = orderIds.stream().map(String::valueOf).collect(Collectors.joining(","));
@@ -210,6 +244,7 @@ public class OrderRepository {
         return jdbcTemplate.queryForList(itemsSql);
     }
 
+    // Đọc đơn cùng thông tin giao hàng và dữ liệu liên quan để hiển thị.
     public List<Map<String, Object>> findOrderById(Long id) {
         return jdbcTemplate.queryForList("""
                 SELECT o.id, o.customer_id, to_char(o.order_date, 'YYYY-MM-DD HH24:MI:SS') AS order_date,
@@ -225,6 +260,7 @@ public class OrderRepository {
                 """, id);
     }
 
+    // Lấy các dòng sản phẩm thuộc đúng một đơn.
     public List<Map<String, Object>> findOrderItemsByOrderId(Long orderId) {
         return jdbcTemplate.queryForList("""
                 SELECT oi.product_id, p.name AS product_name, p.image_url,
@@ -238,12 +274,14 @@ public class OrderRepository {
                 """, orderId);
     }
 
+    // Chỉ đổi sang CANCELLED nếu trạng thái hiện tại vẫn là PENDING.
     public int cancelOrder(Long id) {
         return jdbcTemplate.update(
                 "UPDATE public.orders SET status = 'CANCELLED' WHERE id = ? AND status = 'PENDING'",
                 id);
     }
 
+    // Trừ tồn bằng một UPDATE có điều kiện đủ hàng và đang bán.
     public boolean deductProductStock(Long productId, int quantity) {
         return jdbcTemplate.update("""
                 UPDATE public.products SET quantity = quantity - ?
@@ -251,6 +289,7 @@ public class OrderRepository {
                 """, quantity, productId, quantity) == 1;
     }
 
+    // Cộng lại tồn cho các sản phẩm thuộc đơn đã từng trừ kho.
     public void restoreOrderStock(Long orderId) {
         jdbcTemplate.update("""
                 UPDATE public.products p SET quantity = quantity +
@@ -260,6 +299,7 @@ public class OrderRepository {
                 """, orderId, orderId, orderId);
     }
 
+    // Hoàn một lượt cho voucher được gắn trong đơn hủy.
     public void restoreOrderVoucher(Long orderId) {
         jdbcTemplate.update("""
                 UPDATE public.vouchers SET used_quantity = used_quantity - 1

@@ -1,3 +1,4 @@
+-- Cập nhật tên danh mục dùng để hiển thị tiếng Việt.
 -- Correct the original categories only; abort if any expected record differs.
 BEGIN;
 DO $$

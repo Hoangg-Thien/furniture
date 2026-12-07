@@ -2,9 +2,10 @@ package furniture.model.admin.supplier;
 
 import java.math.BigDecimal;
 import java.util.List;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import furniture.util.IntegerQuantityDeserializer;
 
+// Thông tin phiếu nhập và các dòng hàng nhân viên gửi khi lập phiếu.
 public record CreateReceiptRequest(
         Long staffId,
         String status,

@@ -15,6 +15,7 @@ import furniture.model.admin.order.OrderItemDto;
 import furniture.model.admin.order.OrderStatusCountDto;
 import furniture.model.admin.order.OrderSummaryDto;
 
+// SQL danh sách quản trị và các cập nhật trạng thái đơn hàng.
 @Repository
 public class AdminOrderRepository {
 
@@ -24,6 +25,7 @@ public class AdminOrderRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Kiểm tra đơn tồn tại theo ID.
     public boolean existsById(Long id) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.orders WHERE id = ?",
@@ -33,6 +35,7 @@ public class AdminOrderRepository {
         return count != null && count > 0;
     }
 
+    // Xác định mã nhân viên được gán có hồ sơ trong DB.
     public boolean existsStaffById(Long staffId) {
         if (staffId == null) return false;
         Integer count = jdbcTemplate.queryForObject(
@@ -43,6 +46,7 @@ public class AdminOrderRepository {
         return count != null && count > 0;
     }
 
+    // Lấy một mã nhân viên để dùng làm giá trị mặc định của luồng liên quan.
     public Long findFirstStaffId() {
         List<Long> ids = jdbcTemplate.query(
                 "SELECT id FROM public.staff ORDER BY id ASC LIMIT 1",
@@ -74,7 +78,7 @@ public class AdminOrderRepository {
         return null;
     }
 
-    @SuppressWarnings("null")
+    // Áp dụng bộ lọc và phân trang trước khi trả danh sách đơn quản trị.
     public PageResponse<OrderSummaryDto> findOrders(
             String search,
             String status,
@@ -186,10 +190,12 @@ public class AdminOrderRepository {
         return new PageResponse<>(content, page, limit, total, totalPages);
     }
 
+    // Khóa dòng đơn để hai thao tác đổi trạng thái không xử lý đồng thời.
     public void lockOrder(Long id) {
         jdbcTemplate.queryForList("SELECT id FROM public.orders WHERE id = ? FOR UPDATE", id);
     }
 
+    // Ghép thông tin đơn, khách, người nhận và nhân viên xử lý theo ID.
     public OrderDetailDto findDetailById(Long id) {
         String sql = """
                 SELECT o.id, o.customer_id,
@@ -255,6 +261,7 @@ public class AdminOrderRepository {
         );
     }
 
+    // Lấy dòng sản phẩm cho chi tiết đơn và bước hoàn kho.
     public List<OrderItemDto> findItemsByOrderId(Long orderId) {
         String sql = """
                 SELECT oi.product_id,
@@ -279,6 +286,7 @@ public class AdminOrderRepository {
         ), orderId);
     }
 
+    // Tổng hợp số đơn cho từng nhóm trạng thái.
     public OrderStatusCountDto countByStatus() {
         String sql = """
                 SELECT
@@ -301,6 +309,7 @@ public class AdminOrderRepository {
         ));
     }
 
+    // Ghi trạng thái cùng mã nhân viên phụ trách khi xác nhận.
     public void updateStatusAndStaff(Long orderId, String status, Long staffId) {
         jdbcTemplate.update(
                 """
@@ -315,14 +324,17 @@ public class AdminOrderRepository {
         );
     }
 
+    // Ghi trạng thái mới của đơn theo ID.
     public void updateStatus(Long orderId, String status) {
         jdbcTemplate.update("UPDATE public.orders SET status = ? WHERE id = ?", status, orderId);
     }
 
+    // Chỉ cập nhật sang SHIPPING từ trạng thái CONFIRMED.
     public int shipOrder(Long orderId) {
         return jdbcTemplate.update("UPDATE public.orders SET status = 'SHIPPING' WHERE id = ? AND status = 'CONFIRMED'", orderId);
     }
 
+    // Cộng lại số lượng của một sản phẩm khi xử lý hủy đơn.
     public void restoreProductStock(Long productId, int quantity) {
         jdbcTemplate.update(
                 "UPDATE public.products SET quantity = quantity + ? WHERE id = ?",
@@ -331,11 +343,13 @@ public class AdminOrderRepository {
         );
     }
 
+    // Kiểm tra cờ trên đơn để chỉ hoàn kho khi trước đó đã trừ.
     public boolean hasDeductedStock(Long orderId) {
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
                 "SELECT stock_deducted FROM public.orders WHERE id = ?", Boolean.class, orderId));
     }
 
+    // Giảm lượt sử dụng voucher khi đơn được hủy.
     public void restoreVoucherUsedQuantity(Long voucherId) {
         if (voucherId != null) {
             jdbcTemplate.update(
@@ -345,6 +359,7 @@ public class AdminOrderRepository {
         }
     }
 
+    // Tra mã voucher gắn với đơn để biết mã nào cần hoàn lượt.
     public Long findVoucherIdByOrderId(Long orderId) {
         List<Long> list = jdbcTemplate.query(
                 "SELECT voucher_id FROM public.orders WHERE id = ?",

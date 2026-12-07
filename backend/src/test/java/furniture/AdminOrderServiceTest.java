@@ -32,6 +32,7 @@ import furniture.repository.AdminOrderRepository;
 import furniture.service.AdminOrderService;
 import furniture.service.AdminInvoiceService;
 
+// Kiểm tra chuyển trạng thái quản trị, hủy và hoàn lại tồn.
 @ExtendWith(MockitoExtension.class)
 class AdminOrderServiceTest {
 
@@ -159,7 +160,6 @@ class AdminOrderServiceTest {
         );
         when(adminOrderRepository.findDetailById(101L)).thenReturn(pendingOrder);
         when(adminOrderRepository.existsStaffById(999L)).thenReturn(false);
-        when(adminOrderRepository.findFirstStaffId()).thenReturn(null);
 
         ConfirmOrderRequest req = new ConfirmOrderRequest(999L, "Ghi chú");
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->

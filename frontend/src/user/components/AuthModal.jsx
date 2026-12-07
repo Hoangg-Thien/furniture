@@ -1,8 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LogIn, UserPlus, X, User, Lock, Mail, Phone, MapPin, AlertCircle, CheckCircle } from 'lucide-react'
 import { loginUser, registerUser } from '../../lib/auth'
+import { getAllProvinces, VIETNAM_LOCATIONS } from '../lib/vietnamLocations'
 
-export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
+const provinces = getAllProvinces()
+
+// Chứa form đăng nhập và đăng ký dùng cho tài khoản khách.
+export default function AuthModal({ onClose, onAuthSuccess }) {
   const [mode, setMode] = useState('login') // 'login' | 'register'
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -15,9 +19,18 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [address, setAddress] = useState('')
+  const [city, setCity] = useState('')
+  const [district, setDistrict] = useState('')
+  const [ward, setWard] = useState('')
+  const [otherDistrict, setOtherDistrict] = useState('')
+  const [otherWard, setOtherWard] = useState('')
+  const districts = VIETNAM_LOCATIONS.find(location => location.name === city)?.districts ?? []
+  const wards = districts.find(location => location.name === district)?.wards ?? []
 
-  if (!isOpen) return null
+  const request = useRef(null)
+  useEffect(() => () => request.current?.abort(), [])
 
+  // Xóa dữ liệu và lỗi cũ khi người dùng chuyển chế độ form.
   function resetForm() {
     setError('')
     setSuccess('')
@@ -27,10 +40,20 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
     setEmail('')
     setPhone('')
     setAddress('')
+    setCity('')
+    setDistrict('')
+    setWard('')
+    setOtherDistrict('')
+    setOtherWard('')
   }
 
+  // Kiểm tra biểu mẫu rồi gọi API đăng nhập hoặc đăng ký theo chế độ.
   async function handleSubmit(e) {
     e.preventDefault()
+    if (request.current) return
+    const controller = new AbortController()
+    request.current = controller
+    const { signal } = controller
     setError('')
     setSuccess('')
     setLoading(true)
@@ -43,16 +66,13 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           return
         }
 
-        const { user, error: loginErr } = await loginUser(username.trim(), password)
+        const { user, error: loginErr } = await loginUser(username.trim(), password, signal)
+        if (signal.aborted) return
         if (loginErr) {
           setError(loginErr)
         } else {
-          setSuccess(`Chào mừng trở lại, ${user.fullName || user.username}!`)
-          setTimeout(() => {
-            onAuthSuccess(user)
-            onClose()
-            resetForm()
-          }, 800)
+          onAuthSuccess(user)
+          onClose()
         }
       } else {
         if (!fullName.trim() || !username.trim() || !password.trim()) {
@@ -65,31 +85,37 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           setLoading(false)
           return
         }
+        const addressParts = [address, ward === 'other' ? otherWard : ward, district === 'other' ? otherDistrict : district, city].map(part => part.trim())
+        if (!email.trim() || !phone.trim() || addressParts.some(part => !part)) {
+          setError('Vui lòng điền email, số điện thoại và đầy đủ địa chỉ giao hàng.')
+          return
+        }
 
-        const { user, error: regErr } = await registerUser({
-          username: username.trim(),
+        const registeredUsername = username.trim()
+        const { error: regErr } = await registerUser({
+          username: registeredUsername,
           password,
           fullName: fullName.trim(),
           email: email.trim(),
           phone: phone.trim(),
-          address: address.trim(),
-        })
+          address: addressParts.join(', '),
+        }, signal)
+        if (signal.aborted) return
 
         if (regErr) {
           setError(regErr)
         } else {
-          setSuccess('Đăng ký tài khoản thành công!')
-          setTimeout(() => {
-            onAuthSuccess(user)
-            onClose()
-            resetForm()
-          }, 800)
+          resetForm()
+          setUsername(registeredUsername)
+          setMode('login')
+          setSuccess('Đăng ký thành công. Vui lòng đăng nhập để tiếp tục.')
         }
       }
     } catch {
-      setError('Đã có lỗi xảy ra. Vui lòng thử lại.')
+      if (!signal.aborted) setError('Đã có lỗi xảy ra. Vui lòng thử lại.')
     } finally {
-      setLoading(false)
+      request.current = null
+      if (!signal.aborted) setLoading(false)
     }
   }
 
@@ -101,10 +127,11 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
             <button
               type="button"
               className={mode === 'login' ? 'auth-tab active' : 'auth-tab'}
+              disabled={loading}
               onClick={() => {
+                if (mode === 'login') return
+                resetForm()
                 setMode('login')
-                setError('')
-                setSuccess('')
               }}
             >
               <LogIn size={16} />
@@ -113,10 +140,11 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
             <button
               type="button"
               className={mode === 'register' ? 'auth-tab active' : 'auth-tab'}
+              disabled={loading}
               onClick={() => {
+                if (mode === 'register') return
+                resetForm()
                 setMode('register')
-                setError('')
-                setSuccess('')
               }}
             >
               <UserPlus size={16} />
@@ -156,7 +184,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="auth-form">
+        <form key={mode} onSubmit={handleSubmit} className="auth-form" autoComplete="off">
           {mode === 'register' && (
             <div className="auth-field">
               <label>Họ và tên <span className="req">*</span></label>
@@ -183,7 +211,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
-                autoComplete="username"
+                autoComplete="off"
               />
             </div>
           </div>
@@ -198,7 +226,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                autoComplete={mode === 'register' ? 'new-password' : 'off'}
               />
             </div>
           </div>
@@ -206,11 +234,13 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           {mode === 'register' && (
             <>
               <div className="auth-field">
-                <label>Email liên hệ</label>
+                <label htmlFor="register-email">Email liên hệ <span className="req">*</span></label>
                 <div className="auth-input-wrapper">
                   <Mail size={16} className="auth-icon" />
                   <input
                     type="email"
+                    id="register-email"
+                    required
                     placeholder="name@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -219,11 +249,13 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
               </div>
 
               <div className="auth-field">
-                <label>Số điện thoại</label>
+                <label htmlFor="register-phone">Số điện thoại <span className="req">*</span></label>
                 <div className="auth-input-wrapper">
                   <Phone size={16} className="auth-icon" />
                   <input
                     type="tel"
+                    id="register-phone"
+                    required
                     placeholder="0912 345 678"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -231,18 +263,60 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
                 </div>
               </div>
 
-              <div className="auth-field">
-                <label>Địa chỉ giao hàng</label>
+              <fieldset className="auth-address">
+                <legend>Địa chỉ giao hàng <span className="req">*</span></legend>
+                <div className="auth-field">
+                  <label htmlFor="register-city">Tỉnh / Thành phố</label>
+                  <select id="register-city" className="account-select" required value={city} onChange={event => {
+                    setCity(event.target.value)
+                    setDistrict('')
+                    setWard('')
+                    setOtherDistrict('')
+                    setOtherWard('')
+                  }}>
+                    <option value="">Chọn tỉnh hoặc thành phố</option>
+                    {provinces.map(province => <option key={province}>{province}</option>)}
+                  </select>
+                </div>
+                <div className="auth-field">
+                  <label htmlFor="register-district">Quận / Huyện</label>
+                  <select id="register-district" className="account-select" required disabled={!city} value={district} onChange={event => {
+                    setDistrict(event.target.value)
+                    setWard('')
+                    setOtherDistrict('')
+                    setOtherWard('')
+                  }}>
+                    <option value="">{city ? 'Chọn quận hoặc huyện' : 'Chọn tỉnh hoặc thành phố trước'}</option>
+                    {districts.map(({ name }) => <option key={name}>{name}</option>)}
+                    <option value="other">Khác (nhập tên)</option>
+                  </select>
+                  {district === 'other' && <input aria-label="Tên quận hoặc huyện" placeholder="Nhập tên quận hoặc huyện" className="account-select" required value={otherDistrict} onChange={event => setOtherDistrict(event.target.value)} />}
+                </div>
+                <div className="auth-field">
+                  <label htmlFor="register-ward">Phường / Xã</label>
+                  <select id="register-ward" className="account-select" required disabled={!district} value={ward} onChange={event => {
+                    setWard(event.target.value)
+                    setOtherWard('')
+                  }}>
+                    <option value="">{district ? 'Chọn phường hoặc xã' : 'Chọn quận hoặc huyện trước'}</option>
+                    {wards.map(name => <option key={name}>{name}</option>)}
+                    <option value="other">Khác (nhập tên)</option>
+                  </select>
+                  {ward === 'other' && <input aria-label="Tên phường hoặc xã" placeholder="Nhập tên phường hoặc xã" className="account-select" required value={otherWard} onChange={event => setOtherWard(event.target.value)} />}
+                </div>
+                <label htmlFor="register-street">Số nhà, tên đường</label>
                 <div className="auth-input-wrapper">
                   <MapPin size={16} className="auth-icon" />
                   <input
                     type="text"
-                    placeholder="Số nhà, đường, quận/huyện, thành phố"
+                    id="register-street"
+                    required
+                    placeholder="VD: 123 Nguyễn Thị Minh Khai"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                   />
                 </div>
-              </div>
+              </fieldset>
             </>
           )}
 

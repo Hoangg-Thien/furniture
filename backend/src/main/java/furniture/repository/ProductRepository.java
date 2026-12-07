@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import furniture.model.ProductResponse;
 
+// Truy vấn dữ liệu hiển thị sản phẩm ở cửa hàng công khai.
 @Repository
 public class ProductRepository {
 
@@ -15,6 +16,25 @@ public class ProductRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Chỉ trả chi tiết của sản phẩm đang hoạt động.
+    public java.util.Map<String, Object> findActiveDetail(long id) {
+        var rows = jdbcTemplate.queryForList("""
+                SELECT p.name, p.description, p.selling_price AS price, p.image_url,
+                       c.name AS category, d.sku, d.brand, d.origin, d.material,
+                       d.dimensions, d.weight_kg, d.color, d.warranty_months,
+                       d.care_instructions, d.detailed_description
+                FROM public.products p
+                LEFT JOIN public.product_details d ON d.product_id = p.id
+                LEFT JOIN public.categories c ON c.id = p.category_id
+                WHERE p.id = ? AND COALESCE(p.is_active, TRUE) = TRUE
+                """, id);
+        if (rows.isEmpty()) return null;
+        var detail = new java.util.LinkedHashMap<String, Object>();
+        rows.get(0).forEach((key, value) -> detail.put(key.toLowerCase(java.util.Locale.ROOT), value));
+        return detail;
+    }
+
+    // Lấy sản phẩm đang bán kèm loại, tồn và chỉ dấu ưu đãi hoặc bán chạy.
     public List<ProductResponse> findAllActiveProducts() {
         return jdbcTemplate.query("""
                 WITH sales AS (
@@ -43,8 +63,8 @@ public class ProductRepository {
                     SELECT pd.product_id, MAX(pd.discount_percent) AS discount_percent
                     FROM public.product_discounts pd
                     JOIN public.promotion_programs pp ON pp.id = pd.promotion_program_id
-                    WHERE pp.status = 'ACTIVE' AND CURRENT_TIMESTAMP BETWEEN pp.start_date AND pp.end_date
-                      AND CURRENT_TIMESTAMP BETWEEN pd.start_date AND pd.end_date
+                    WHERE pp.status = 'ACTIVE' AND CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) BETWEEN pp.start_date AND pp.end_date
+                      AND CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) BETWEEN pd.start_date AND pd.end_date
                       AND pd.discount_percent > 0 AND pd.discount_percent <= 100
                     GROUP BY pd.product_id
                 ) offer ON offer.product_id = p.id

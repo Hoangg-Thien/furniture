@@ -25,6 +25,7 @@ import furniture.model.admin.promotion.ProgramResponse;
 import furniture.model.admin.promotion.VoucherDto;
 import jakarta.annotation.PostConstruct;
 
+// SQL chương trình, các mức giảm và vòng đời voucher.
 @Repository
 public class AdminPromotionRepository {
 
@@ -35,6 +36,7 @@ public class AdminPromotionRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Đồng bộ bộ sinh mã chương trình và voucher với dữ liệu đã nạp.
     @PostConstruct
     public void syncSequences() {
         try {
@@ -48,6 +50,7 @@ public class AdminPromotionRepository {
         }
     }
 
+    // Lấy ID được DB sinh sau câu INSERT qua KeyHolder.
     private Long extractId(KeyHolder keyHolder) {
         Map<String, Object> keys = keyHolder.getKeys();
         if (keys != null) {
@@ -65,14 +68,14 @@ public class AdminPromotionRepository {
         }
     }
 
-    @SuppressWarnings("null")
+    // Truy vấn chương trình theo tên và trạng thái.
     public List<ProgramResponse> findAllPrograms(String search, String status) {
         StringBuilder sql = new StringBuilder("""
                 SELECT pp.id, pp.name, pp.description, pp.start_date, pp.end_date, pp.status,
                        (SELECT COUNT(*) FROM public.product_discounts pd WHERE pd.promotion_program_id = pp.id) AS product_discounts_count,
                        (SELECT COUNT(*) FROM public.order_discounts od WHERE od.promotion_program_id = pp.id) AS order_discounts_count,
                        (SELECT COUNT(*) FROM public.vouchers v WHERE v.promotion_program_id = pp.id) AS vouchers_count,
-                       (pp.status = 'ACTIVE' AND CURRENT_TIMESTAMP BETWEEN pp.start_date AND pp.end_date) AS is_currently_running
+                       (pp.status = 'ACTIVE' AND CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) BETWEEN pp.start_date AND pp.end_date) AS is_currently_running
                 FROM public.promotion_programs pp
                 WHERE 1=1
                 """);
@@ -110,13 +113,14 @@ public class AdminPromotionRepository {
         }, params.toArray());
     }
 
+    // Đọc một chương trình theo mã.
     public ProgramResponse findById(Long id) {
         String sql = """
                 SELECT pp.id, pp.name, pp.description, pp.start_date, pp.end_date, pp.status,
                        (SELECT COUNT(*) FROM public.product_discounts pd WHERE pd.promotion_program_id = pp.id) AS product_discounts_count,
                        (SELECT COUNT(*) FROM public.order_discounts od WHERE od.promotion_program_id = pp.id) AS order_discounts_count,
                        (SELECT COUNT(*) FROM public.vouchers v WHERE v.promotion_program_id = pp.id) AS vouchers_count,
-                       (pp.status = 'ACTIVE' AND CURRENT_TIMESTAMP BETWEEN pp.start_date AND pp.end_date) AS is_currently_running
+                       (pp.status = 'ACTIVE' AND CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP) BETWEEN pp.start_date AND pp.end_date) AS is_currently_running
                 FROM public.promotion_programs pp
                 WHERE pp.id = ?
                 """;
@@ -141,6 +145,7 @@ public class AdminPromotionRepository {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    // Kiểm tra tên chương trình đã được dùng.
     public boolean existsByName(String name) {
         if (name == null || name.trim().isEmpty()) return false;
         Integer count = jdbcTemplate.queryForObject(
@@ -151,6 +156,7 @@ public class AdminPromotionRepository {
         return count != null && count > 0;
     }
 
+    // Kiểm tra trùng tên ngoài chương trình đang sửa.
     public boolean existsByNameExcludingId(String name, Long id) {
         if (name == null || name.trim().isEmpty()) return false;
         Integer count = jdbcTemplate.queryForObject(
@@ -162,6 +168,7 @@ public class AdminPromotionRepository {
         return count != null && count > 0;
     }
 
+    // Kiểm tra chương trình tồn tại trước khi thêm cấu hình.
     public boolean existsById(Long id) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.promotion_programs WHERE id = ?",
@@ -171,6 +178,7 @@ public class AdminPromotionRepository {
         return count != null && count > 0;
     }
 
+    // Ghi chương trình mới và trả mã được cấp.
     public Long insertProgram(CreateProgramRequest req) {
         String status = req.status() != null && !req.status().trim().isEmpty()
                 ? req.status().trim().toUpperCase()
@@ -193,6 +201,7 @@ public class AdminPromotionRepository {
         return extractId(keyHolder);
     }
 
+    // Ghi tên, thời gian và các trường cấu hình của chương trình.
     public void updateProgram(Long id, CreateProgramRequest req) {
         String status = req.status() != null && !req.status().trim().isEmpty()
                 ? req.status().trim().toUpperCase()
@@ -212,24 +221,22 @@ public class AdminPromotionRepository {
         );
     }
 
+    // Ghi trạng thái mới của chương trình.
     public void updateProgramStatus(Long id, String status) {
         String validStatus = status != null ? status.trim().toUpperCase() : "DRAFT";
         jdbcTemplate.update("UPDATE public.promotion_programs SET status = ? WHERE id = ?", validStatus, id);
     }
 
-    public Long countUsedVouchersByProgramId(Long programId) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM public.orders o
-                JOIN public.vouchers v ON v.id = o.voucher_id
-                WHERE v.promotion_program_id = ?
-                """, Long.class, programId);
-        return count != null ? count : 0L;
-    }
-
-    public void deleteProgram(Long id) {
-        jdbcTemplate.update("UPDATE public.vouchers SET status = 'INACTIVE', is_deleted = TRUE WHERE promotion_program_id = ?", id);
-        jdbcTemplate.update("UPDATE public.promotion_programs SET status = 'INACTIVE' WHERE id = ?", id);
+    // Xóa chương trình theo ID sau khi service kiểm tra ràng buộc.
+    public int deleteProgram(Long id) {
+        return jdbcTemplate.update("""
+                DELETE FROM public.promotion_programs p WHERE p.id = ?
+                AND NOT EXISTS (
+                    SELECT 1 FROM public.vouchers v
+                    WHERE v.promotion_program_id = p.id
+                    AND (v.used_quantity > 0 OR EXISTS (SELECT 1 FROM public.orders o WHERE o.voucher_id = v.id))
+                )
+                """, id);
     }
 
     // -------------------------------------------------------------
@@ -267,6 +274,7 @@ public class AdminPromotionRepository {
         }, programId);
     }
 
+    // Kiểm tra sản phẩm đã có mức giảm trong cùng chương trình.
     public boolean existsProductDiscount(Long programId, Long productId) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.product_discounts WHERE promotion_program_id = ? AND product_id = ?",
@@ -277,6 +285,7 @@ public class AdminPromotionRepository {
         return count != null && count > 0;
     }
 
+    // Gắn mức giảm theo sản phẩm với chương trình.
     public Long insertProductDiscount(Long programId, CreateProductDiscountRequest req, LocalDateTime defaultStart, LocalDateTime defaultEnd) {
         LocalDateTime start = req.startDate() != null ? req.startDate() : defaultStart;
         LocalDateTime end = req.endDate() != null ? req.endDate() : defaultEnd;
@@ -298,6 +307,7 @@ public class AdminPromotionRepository {
         return extractId(keyHolder);
     }
 
+    // Xóa một cấu hình giảm theo sản phẩm.
     public void deleteProductDiscount(Long discountId) {
         jdbcTemplate.update("DELETE FROM public.product_discounts WHERE id = ?", discountId);
     }
@@ -328,6 +338,7 @@ public class AdminPromotionRepository {
         }, programId);
     }
 
+    // Thêm điều kiện giảm theo giá trị đơn.
     public Long insertOrderDiscount(Long programId, CreateOrderDiscountRequest req, LocalDateTime defaultStart, LocalDateTime defaultEnd) {
         LocalDateTime start = req.startDate() != null ? req.startDate() : defaultStart;
         LocalDateTime end = req.endDate() != null ? req.endDate() : defaultEnd;
@@ -349,6 +360,7 @@ public class AdminPromotionRepository {
         return extractId(keyHolder);
     }
 
+    // Xóa một cấu hình giảm theo đơn.
     public void deleteOrderDiscount(Long discountId) {
         jdbcTemplate.update("DELETE FROM public.order_discounts WHERE id = ?", discountId);
     }
@@ -363,7 +375,8 @@ public class AdminPromotionRepository {
                        v.quantity, v.used_quantity, (v.quantity - v.used_quantity) AS remaining_quantity,
                        v.start_date, v.end_date, v.status, v.is_deleted,
                        (SELECT COUNT(*) FROM public.orders o WHERE o.voucher_id = v.id) AS orders_count,
-                       (v.end_date < CURRENT_TIMESTAMP) AS is_expired
+                       (v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)
+                        OR pp.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) AS is_expired
                 FROM public.vouchers v
                 JOIN public.promotion_programs pp ON pp.id = v.promotion_program_id
                 WHERE v.promotion_program_id = ?
@@ -395,7 +408,7 @@ public class AdminPromotionRepository {
         }, programId);
     }
 
-    @SuppressWarnings("null")
+    // Lấy danh sách voucher kèm thông tin chương trình để quản trị.
     public List<VoucherDto> findAllVouchers(String search, String status) {
         StringBuilder sql = new StringBuilder("""
                 SELECT v.id, v.promotion_program_id, pp.name AS program_name, v.code,
@@ -403,7 +416,8 @@ public class AdminPromotionRepository {
                        v.quantity, v.used_quantity, (v.quantity - v.used_quantity) AS remaining_quantity,
                        v.start_date, v.end_date, v.status, v.is_deleted,
                        (SELECT COUNT(*) FROM public.orders o WHERE o.voucher_id = v.id) AS orders_count,
-                       (v.end_date < CURRENT_TIMESTAMP) AS is_expired
+                       (v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)
+                        OR pp.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) AS is_expired
                 FROM public.vouchers v
                 JOIN public.promotion_programs pp ON pp.id = v.promotion_program_id
                 WHERE 1=1
@@ -418,8 +432,18 @@ public class AdminPromotionRepository {
         }
 
         if (status != null && !status.trim().isEmpty() && !"ALL".equalsIgnoreCase(status)) {
-            sql.append(" AND v.status = ?");
-            params.add(status.trim().toUpperCase());
+            String normalizedStatus = status.trim().toUpperCase();
+            String vnNow = "CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)";
+            if ("ARCHIVED".equals(normalizedStatus)) {
+                sql.append(" AND v.is_deleted = TRUE");
+            } else if ("EXHAUSTED".equals(normalizedStatus)) {
+                sql.append(" AND v.is_deleted = FALSE AND v.quantity > 0 AND v.used_quantity >= v.quantity");
+            } else if ("EXPIRED".equals(normalizedStatus)) {
+                sql.append(" AND v.is_deleted = FALSE AND v.used_quantity < v.quantity AND (v.end_date < " + vnNow + " OR pp.end_date < " + vnNow + ")");
+            } else {
+                sql.append(" AND v.is_deleted = FALSE AND v.used_quantity < v.quantity AND v.end_date >= " + vnNow + " AND pp.end_date >= " + vnNow + " AND v.status = ?");
+                params.add(normalizedStatus);
+            }
         }
 
         sql.append(" ORDER BY v.id DESC");
@@ -449,6 +473,7 @@ public class AdminPromotionRepository {
         }, params.toArray());
     }
 
+    // Kiểm tra mã voucher đã tồn tại trước khi thêm.
     public boolean existsVoucherCode(String code) {
         if (code == null || code.trim().isEmpty()) return false;
         Integer count = jdbcTemplate.queryForObject(
@@ -459,6 +484,7 @@ public class AdminPromotionRepository {
         return count != null && count > 0;
     }
 
+    // Kiểm tra trùng mã ngoài voucher đang sửa.
     public boolean existsVoucherCodeExcludingId(String code, Long id) {
         if (code == null || code.trim().isEmpty()) return false;
         Integer count = jdbcTemplate.queryForObject(
@@ -470,6 +496,7 @@ public class AdminPromotionRepository {
         return count != null && count > 0;
     }
 
+    // Kiểm tra có voucher ứng với ID.
     public boolean existsVoucherById(Long id) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.vouchers WHERE id = ?",
@@ -479,6 +506,7 @@ public class AdminPromotionRepository {
         return count != null && count > 0;
     }
 
+    // Đọc thông tin và trạng thái voucher để kiểm tra nghiệp vụ.
     public VoucherDto findVoucherById(Long id) {
         String sql = """
                 SELECT v.id, v.promotion_program_id, pp.name AS program_name, v.code,
@@ -486,7 +514,8 @@ public class AdminPromotionRepository {
                        v.quantity, v.used_quantity, (v.quantity - v.used_quantity) AS remaining_quantity,
                        v.start_date, v.end_date, v.status, v.is_deleted,
                        (SELECT COUNT(*) FROM public.orders o WHERE o.voucher_id = v.id) AS orders_count,
-                       (v.end_date < CURRENT_TIMESTAMP) AS is_expired
+                       (v.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)
+                        OR pp.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)) AS is_expired
                 FROM public.vouchers v
                 JOIN public.promotion_programs pp ON pp.id = v.promotion_program_id
                 WHERE v.id = ?
@@ -519,11 +548,13 @@ public class AdminPromotionRepository {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    // Ghi cấu hình voucher và lấy ID vừa tạo.
     public Long insertVoucher(Long programId, CreateVoucherRequest req, LocalDateTime defaultStart, LocalDateTime defaultEnd) {
         LocalDateTime start = req.startDate() != null ? req.startDate() : defaultStart;
         LocalDateTime end = req.endDate() != null ? req.endDate() : defaultEnd;
         String status = "INACTIVE";
-        BigDecimal minAmt = req.minimumAmount() != null ? req.minimumAmount() : BigDecimal.ZERO;
+        BigDecimal minAmt = "VIP".equals(req.voucherType()) ? BigDecimal.ZERO
+                : (req.minimumAmount() != null ? req.minimumAmount() : BigDecimal.ZERO);
 
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -555,29 +586,41 @@ public class AdminPromotionRepository {
         return extractId(keyHolder);
     }
 
+    // Khóa dòng chương trình trước thao tác cập nhật liên quan.
+    public void lockProgram(Long id) {
+        jdbcTemplate.queryForList("SELECT id FROM public.promotion_programs WHERE id = ? FOR UPDATE", Long.class, id);
+    }
+
+    // Khóa dòng voucher để cập nhật đồng thời không làm sai cấu hình và lượt dùng.
     public void lockVoucher(Long id) {
         jdbcTemplate.queryForList("SELECT id FROM public.vouchers WHERE id = ? FOR UPDATE", Long.class, id);
     }
 
+    // Ghi cấu hình mới vào voucher hiện tại.
     public void updateVoucher(Long id, CreateVoucherRequest req, LocalDateTime start, LocalDateTime end) {
+        BigDecimal minAmt = "VIP".equals(req.voucherType()) ? BigDecimal.ZERO
+                : (req.minimumAmount() == null ? BigDecimal.ZERO : req.minimumAmount());
         jdbcTemplate.update("""
                 UPDATE public.vouchers SET code = ?, discount_percent = ?, minimum_amount = ?,
                     maximum_discount = ?, quantity = ?, start_date = ?, end_date = ?, status = ?, customer_tier = ?
                 WHERE id = ? AND is_deleted = FALSE
                 """, req.code().trim().toUpperCase(), req.discountPercent(),
-                req.minimumAmount() == null ? BigDecimal.ZERO : req.minimumAmount(), req.maximumDiscount(),
+                minAmt, req.maximumDiscount(),
                 req.quantity(), start, end, "INACTIVE", req.customerTier(), id);
     }
 
+    // Tra các đơn liên kết để hiển thị lịch sử dùng voucher.
     public List<Map<String, Object>> findVoucherOrders(Long id) {
         return jdbcTemplate.queryForList("SELECT id, order_date, status, total_amount, discount_amount FROM public.orders WHERE voucher_id = ? ORDER BY id DESC", id);
     }
 
+    // Ghi trạng thái mới của voucher theo ID.
     public void updateVoucherStatus(Long voucherId, String status) {
         String validStatus = status != null ? status.trim().toUpperCase() : "ACTIVE";
         jdbcTemplate.update("UPDATE public.vouchers SET status = ? WHERE id = ?", validStatus, voucherId);
     }
 
+    // Đếm các đơn liên kết để quyết định cách xử lý xóa.
     public int countOrdersUsingVoucher(Long voucherId) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.orders WHERE voucher_id = ?",
@@ -587,6 +630,7 @@ public class AdminPromotionRepository {
         return count != null ? count : 0;
     }
 
+    // Chỉ xóa hẳn nếu voucher đủ điều kiện và chưa bị tham chiếu.
     public int deleteUnusedVoucher(Long voucherId) {
         return jdbcTemplate.update("""
                 DELETE FROM public.vouchers WHERE id = ? AND used_quantity = 0
@@ -594,6 +638,7 @@ public class AdminPromotionRepository {
                 """, voucherId, voucherId);
     }
 
+    // Đánh dấu xóa để giữ lịch sử cho voucher cần lưu tham chiếu.
     public void deleteVoucher(Long voucherId) {
         jdbcTemplate.update("UPDATE public.vouchers SET status = 'INACTIVE', is_deleted = TRUE WHERE id = ?", voucherId);
     }

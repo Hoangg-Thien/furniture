@@ -1,3 +1,4 @@
+// Kiểm tra chuyển trạng thái giao hàng và chứng từ COD qua API.
 import { adminApiHeaders } from './admin-auth.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

@@ -1,3 +1,4 @@
+// Kiểm tra cách xác định voucher gắn với khách hàng.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseVoucherCustomerId } from '../src/lib/vouchers.js'

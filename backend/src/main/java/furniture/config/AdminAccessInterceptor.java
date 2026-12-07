@@ -13,12 +13,14 @@ import furniture.util.PasswordUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+// Kiểm tra phiên, quyền theo vai trò và quyền truy cập đơn trước khi API chạy.
 @Component
 public class AdminAccessInterceptor implements HandlerInterceptor {
     private final AdminSessionService sessions;
     private final JdbcTemplate jdbc;
     public AdminAccessInterceptor(AdminSessionService sessions, JdbcTemplate jdbc) { this.sessions = sessions; this.jdbc = jdbc; }
 
+    // Phân loại đường dẫn công khai, API khách và API quản trị để kiểm tra quyền tương ứng.
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if ("OPTIONS".equals(request.getMethod())) return true;
@@ -39,6 +41,7 @@ public class AdminAccessInterceptor implements HandlerInterceptor {
         if (!protectedPath && !customerPath) return true;
         if (customerPath && "POST".equals(method) && path.equals("/api/orders")
                 && request.getHeader("Authorization") == null) return true;
+        // Đơn vãng lai dùng token riêng để khách xem hoặc hủy đơn của mình.
         String guestToken = request.getHeader("X-Order-Token");
         if (guestToken != null && customerPath) {
             boolean read = "GET".equals(method) && path.matches("/api/orders/(\\d+|FUNI-\\d{4}-\\d+)");
@@ -64,6 +67,7 @@ public class AdminAccessInterceptor implements HandlerInterceptor {
         return true;
     }
 
+    // Giới hạn hồ sơ và đơn theo định danh khách của phiên đang đăng nhập.
     private boolean allowsCustomerApi(AdminIdentity user, String method, String path, HttpServletRequest request) {
         if (path.equals("/api/auth/logout")) return "POST".equals(method);
         if (path.equals("/api/auth/me")) return "GET".equals(method) && String.valueOf(user.userId()).equals(request.getParameter("userId"));
@@ -86,6 +90,7 @@ public class AdminAccessInterceptor implements HandlerInterceptor {
         } catch (NumberFormatException e) { return false; }
     }
 
+    // Áp dụng quyền theo vai trò, loại nhân viên, phương thức HTTP và đường dẫn.
     public static boolean allows(AdminIdentity user, String method, String path) {
         if ("ADMIN".equals(user.role())) return true;
         if (!"STAFF".equals(user.role())) return false;
@@ -93,6 +98,7 @@ public class AdminAccessInterceptor implements HandlerInterceptor {
                 || ("POST".equals(method) && path.equals("/api/auth/admin/logout"))) return true;
         if (user.staffId() == null || !Set.of("SALES", "WAREHOUSE", "CONTENT").contains(user.staffType() == null ? "" : user.staffType())) return false;
         if ("GET".equals(method) && path.matches("/api/admin/(products|categories)(/\\d+)?")) return true;
+        // Duyệt quyền chi tiết theo nhiệm vụ của nhân viên để cùng một trang có thể chỉ đọc.
         return switch (user.staffType()) {
             case "SALES" -> ("GET".equals(method) && path.matches("/api/admin/promotions(/.*)?"))
                     || ("POST".equals(method) && path.matches("/api/admin/promotions/\\d+/vouchers"))

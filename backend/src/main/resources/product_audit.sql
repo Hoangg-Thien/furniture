@@ -1,3 +1,4 @@
+-- Thêm bảng lịch sử thay đổi theo trường của sản phẩm.
 CREATE TABLE IF NOT EXISTS public.product_audit_logs (
     id BIGSERIAL PRIMARY KEY,
     product_id BIGINT NOT NULL REFERENCES public.products(id),

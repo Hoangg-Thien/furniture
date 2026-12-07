@@ -1,5 +1,6 @@
 import { getApiBaseUrl } from './apiConfig.js'
 
+// Đọc mã khách nếu voucher theo quy ước gắn cho một khách cụ thể.
 export function parseVoucherCustomerId(code) {
   const value = code.trim()
   if (!value) return null
@@ -10,7 +11,7 @@ export function parseVoucherCustomerId(code) {
   return id
 }
 
-export const VOUCHER_TYPE_LABELS = { ORDER: 'Theo giá trị đơn hàng', PRODUCT: 'Theo sản phẩm', VIP: 'Dành riêng khách VIP' }
+export const VOUCHER_TYPE_LABELS = { ORDER: 'Theo hóa đơn', PRODUCT: 'Theo sản phẩm', VIP: 'Theo hạng thành viên' }
 
 /**
  * Lấy danh sách voucher đang hoạt động cho khách hàng
@@ -143,4 +144,23 @@ export async function validateVoucherApi(codeOrObj, maybeSubtotal) {
   }
 }
 
-export const VIP_TIER_LABELS = { SILVER: 'Bạc (ít nhất 1 đơn hoàn thành, dưới 15 triệu)', GOLD: 'Vàng (từ 15 đến dưới 50 triệu)', VIP_DIAMOND: 'Kim cương (từ 50 triệu)' }
+export const MEMBERSHIP_MILESTONES = {
+  SILVER: { label: 'Bạc', millions: 10 },
+  GOLD: { label: 'Vàng', millions: 50 },
+  PLATINUM: { label: 'Bạch kim', millions: 100 },
+  VIP_DIAMOND: { label: 'Kim cương', millions: 300 },
+}
+
+export const VIP_TIER_LABELS = Object.fromEntries(Object.entries(MEMBERSHIP_MILESTONES)
+  .map(([tier, { label, millions }]) => [tier, `${label} (từ ${millions} triệu)`]))
+
+// Đổi mã hạng thành mã voucher thành viên tương ứng.
+export function memberVoucherCode(tier) {
+  const label = MEMBERSHIP_MILESTONES[tier]?.label
+  return label ? `UUDAI${label.normalize('NFD').replace(/[\u0300-\u036f\s]/g, '').toUpperCase()}` : ''
+}
+
+// Nhận diện mã thuộc nhóm mặc định của hệ thống.
+export function isDefaultVoucherCode(code) {
+  return Object.keys(MEMBERSHIP_MILESTONES).some(tier => memberVoucherCode(tier) === code?.trim().toUpperCase())
+}

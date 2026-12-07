@@ -15,6 +15,7 @@ import furniture.model.admin.AdminIdentity;
 import furniture.service.AdminPromotionService;
 import furniture.service.AdminSessionService;
 
+// Kiểm tra quyền đối với các thao tác vòng đời voucher.
 class VoucherLifecyclePermissionsTest {
     @Test
     void salesCanPauseButCannotActivateReplaceOrDeleteEvenWithForgedBodies() throws Exception {

@@ -20,6 +20,7 @@ import furniture.model.CreateOrderRequest;
 import furniture.model.OrderResponse;
 import furniture.service.OrderService;
 
+// API báo giá, đặt hàng, xem và hủy đơn phía khách.
 @RestController
 @RequestMapping("/api/orders")
 @CrossOrigin(origins = "*")
@@ -31,6 +32,7 @@ public class OrderController {
         this.orderService = orderService;
     }
 
+    // POST /api/orders/preview — Tính báo giá từ giá và tồn hiện tại để khách xác nhận trước khi đặt.
     @PostMapping("/preview")
     public ResponseEntity<?> previewOrder(@RequestBody CreateOrderRequest req,
             @RequestAttribute(value = AdminIdentity.ATTRIBUTE, required = false) AdminIdentity identity) {
@@ -41,6 +43,7 @@ public class OrderController {
         }
     }
 
+    // POST /api/orders — Trừ kho, kiểm tra tổng COD, ghi đơn và chi tiết trong cùng một transaction.
     @PostMapping
     public ResponseEntity<?> createOrder(@RequestBody CreateOrderRequest req,
             @RequestAttribute(value = AdminIdentity.ATTRIBUTE, required = false) AdminIdentity identity) {
@@ -53,10 +56,13 @@ public class OrderController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Không được đặt hàng bằng tài khoản người khác");
         }
         try {
+            // Chuyển yêu cầu với định danh đã chuẩn hóa sang transaction tạo đơn.
             OrderResponse response = orderService.createOrder(req);
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        } catch (ResponseStatusException ex) {
+            return ResponseEntity.status(ex.getStatusCode()).body(Map.of("error", ex.getReason()));
         } catch (IllegalStateException ex) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", ex.getMessage()));
         } catch (Exception ex) {
@@ -66,6 +72,7 @@ public class OrderController {
         }
     }
 
+    // GET /api/orders — Đọc danh sách đơn rồi tải các dòng hàng theo nhóm ID để ghép vào từng đơn.
     @GetMapping
     public ResponseEntity<?> getOrders(@RequestParam Long customerId) {
         try {
@@ -79,6 +86,7 @@ public class OrderController {
         }
     }
 
+    // GET /api/orders/{id} — Ghép mã hiển thị và chi tiết sản phẩm vào dữ liệu của một đơn.
     @GetMapping("/{id}")
     public ResponseEntity<?> getOrderById(@PathVariable String id) {
         try {
@@ -97,6 +105,7 @@ public class OrderController {
         }
     }
 
+    // POST /api/orders/{id}/cancel — Chỉ hoàn tồn và lượt voucher khi cập nhật trạng thái hủy thành công.
     @PostMapping("/{id}/cancel")
     public ResponseEntity<?> cancelOrder(@PathVariable String id) {
         try {

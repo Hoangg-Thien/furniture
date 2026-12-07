@@ -15,6 +15,7 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 
 import furniture.repository.AdminStatisticsRepository;
 
+// Kiểm tra dữ liệu báo cáo và ranh giới ngày trong SQL.
 class AdminStatisticsRepositoryTest {
     private EmbeddedDatabase database;
     private JdbcTemplate jdbc;

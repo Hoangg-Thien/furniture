@@ -3,6 +3,7 @@ package furniture.model;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+// Cấu trúc kết quả hóa đơn của lớp model chung.
 public record InvoiceResponse(
         Long id,
         String invoiceCode,

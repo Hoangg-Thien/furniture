@@ -1,3 +1,4 @@
+// Kiểm tra chuẩn hóa URL và xác thực ảnh phía giao diện.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { productImageUrl, validateProductImage } from '../src/lib/productImages.js'

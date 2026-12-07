@@ -13,6 +13,7 @@ import {
 import { loginAdmin } from '../lib/auth'
 import './AdminLoginPage.css'
 
+// Hiển thị form vào khu quản trị và cập nhật trạng thái gửi.
 export default function AdminLoginPage({ onLoginSuccess, onBackToStore }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -21,6 +22,7 @@ export default function AdminLoginPage({ onLoginSuccess, onBackToStore }) {
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
 
+  // Gửi thông tin đăng nhập quản trị và chuyển định danh nhận được cho App.
   async function handleLogin(e) {
     if (e) e.preventDefault()
     setErrorMessage('')

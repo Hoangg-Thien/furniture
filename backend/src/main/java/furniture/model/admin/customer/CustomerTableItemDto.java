@@ -3,6 +3,7 @@ package furniture.model.admin.customer;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+// Một hàng khách trong bảng tìm kiếm và báo cáo xuất.
 public record CustomerTableItemDto(
     Long id,
     Long userId,

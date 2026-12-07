@@ -1,3 +1,4 @@
+// Kiểm tra nhãn đơn vị sản phẩm.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { formatProductUnit } from '../src/lib/productUnits.js'

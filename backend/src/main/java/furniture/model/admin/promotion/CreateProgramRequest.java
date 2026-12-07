@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+// Thông tin và thời gian hiệu lực khi lưu chương trình khuyến mãi.
 public record CreateProgramRequest(
         @NotBlank(message = "Tên chương trình khuyến mãi không được để trống")
         String name,

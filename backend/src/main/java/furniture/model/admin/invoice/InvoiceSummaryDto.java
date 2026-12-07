@@ -3,6 +3,7 @@ package furniture.model.admin.invoice;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+// Một hàng tóm tắt trong bảng hóa đơn quản trị.
 public record InvoiceSummaryDto(
         Long id,
         String invoiceCode,

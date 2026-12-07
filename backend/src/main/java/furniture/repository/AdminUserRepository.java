@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import furniture.model.admin.PageResponse;
 import furniture.model.admin.UserSummaryResponse;
 
+// SQL tài khoản dùng trong khu quản trị.
 @Repository
 public class AdminUserRepository {
 
@@ -25,6 +26,7 @@ public class AdminUserRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Lấy ID được DB sinh sau câu INSERT qua KeyHolder.
     private Long extractId(KeyHolder keyHolder) {
         if (keyHolder.getKeys() != null) {
             for (Map.Entry<String, Object> entry : keyHolder.getKeys().entrySet()) {
@@ -41,6 +43,7 @@ public class AdminUserRepository {
         }
     }
 
+    // Kiểm tra trùng tên đăng nhập trước khi tạo.
     public boolean existsByUsername(String username) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.users WHERE LOWER(username) = LOWER(?)",
@@ -49,6 +52,7 @@ public class AdminUserRepository {
         return count != null && count > 0;
     }
 
+    // Đọc tài khoản theo ID để kiểm tra vai trò và trạng thái.
     public Optional<Map<String, Object>> findById(Long id) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT id, username, role, is_active, created_at FROM public.users WHERE id = ?",
@@ -59,6 +63,7 @@ public class AdminUserRepository {
         return Optional.of(rows.get(0));
     }
 
+    // Lọc tài khoản theo thông tin tìm kiếm rồi phân trang.
     public PageResponse<UserSummaryResponse> searchUsers(String keyword, String role, Boolean isActive, int page, int size) {
         StringBuilder whereClause = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
@@ -109,6 +114,7 @@ public class AdminUserRepository {
         return new PageResponse<>(content, page, size, totalElements, totalPages, isFirst, isLast);
     }
 
+    // Thêm thông tin đăng nhập, vai trò và mã băm vào bảng users.
     public Long insertUser(String username, String passwordHash, String role, boolean isActive) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -124,10 +130,12 @@ public class AdminUserRepository {
         return extractId(keyHolder);
     }
 
+    // Ghi cờ hoạt động để hệ thống áp dụng khi xác thực.
     public int updateActiveStatus(Long id, boolean isActive) {
         return jdbcTemplate.update("UPDATE public.users SET is_active = ? WHERE id = ?", isActive, id);
     }
 
+    // Lưu mã băm mật khẩu mới cho tài khoản.
     public int updatePassword(Long id, String passwordHash) {
         return jdbcTemplate.update("UPDATE public.users SET password_hash = ? WHERE id = ?", passwordHash, id);
     }

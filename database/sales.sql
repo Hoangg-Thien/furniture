@@ -1,3 +1,6 @@
+-- Tạo lược đồ bán hàng và nạp dữ liệu mẫu dùng khi khởi tạo database.
+BEGIN;
+-- Tài khoản giữ tên đăng nhập, mã băm, vai trò và trạng thái.
 CREATE TABLE "users" (
   "id" BIGSERIAL PRIMARY KEY,
   "username" VARCHAR(50) UNIQUE NOT NULL,
@@ -8,6 +11,7 @@ CREATE TABLE "users" (
   CONSTRAINT uq_users_id_role UNIQUE ("id", "role")
 );
 
+-- Hồ sơ người mua gắn với tài khoản khi có.
 CREATE TABLE "customers" (
   "id" BIGSERIAL PRIMARY KEY,
   "user_id" BIGINT UNIQUE,
@@ -19,6 +23,7 @@ CREATE TABLE "customers" (
   "created_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
 
+-- Hồ sơ nhân viên liên kết với tài khoản đăng nhập.
 CREATE TABLE "staff" (
   "id" BIGSERIAL PRIMARY KEY,
   "user_id" BIGINT UNIQUE NOT NULL,
@@ -30,6 +35,7 @@ CREATE TABLE "staff" (
   "created_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
 
+-- Hồ sơ quản trị viên liên kết với bảng tài khoản.
 CREATE TABLE "admins" (
   "id" BIGSERIAL PRIMARY KEY,
   "user_id" BIGINT UNIQUE NOT NULL,
@@ -41,12 +47,14 @@ CREATE TABLE "admins" (
   "created_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
 
+-- Danh mục dùng để nhóm sản phẩm bán tại cửa hàng.
 CREATE TABLE "categories" (
   "id" BIGSERIAL PRIMARY KEY,
   "name" VARCHAR(150) UNIQUE NOT NULL,
   "description" TEXT
 );
 
+-- Bảng hàng hóa giữ giá bán và số lượng tồn.
 CREATE TABLE "products" (
   "id" BIGSERIAL PRIMARY KEY,
   "category_id" BIGINT NOT NULL,
@@ -60,6 +68,7 @@ CREATE TABLE "products" (
   "created_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
 
+-- Đầu giỏ theo hồ sơ khách trong lược đồ DB.
 CREATE TABLE "carts" (
   "id" BIGSERIAL PRIMARY KEY,
   "customer_id" BIGINT UNIQUE NOT NULL,
@@ -67,6 +76,7 @@ CREATE TABLE "carts" (
   "updated_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
 
+-- Các dòng sản phẩm thuộc mỗi giỏ trong DB.
 CREATE TABLE "cart_items" (
   "cart_id" BIGINT NOT NULL,
   "product_id" BIGINT NOT NULL,
@@ -74,6 +84,7 @@ CREATE TABLE "cart_items" (
   PRIMARY KEY ("cart_id", "product_id")
 );
 
+-- Bản ghi tổng của đơn, liên kết khách, nhân viên xử lý và voucher khi có.
 CREATE TABLE "orders" (
   "id" BIGSERIAL PRIMARY KEY,
   "customer_id" BIGINT NOT NULL,
@@ -87,6 +98,7 @@ CREATE TABLE "orders" (
   CONSTRAINT ck_orders_staff CHECK (status IN ('PENDING','CANCELLED') OR staff_id IS NOT NULL)
 );
 
+-- Các sản phẩm của đơn cùng đơn giá và số lượng đã chốt.
 CREATE TABLE "order_items" (
   "order_id" BIGINT NOT NULL,
   "product_id" BIGINT NOT NULL,
@@ -97,6 +109,7 @@ CREATE TABLE "order_items" (
   CONSTRAINT ck_oi_amount CHECK (amount = quantity * unit_price)
 );
 
+-- Hồ sơ đơn vị cung cấp sản phẩm.
 CREATE TABLE "suppliers" (
   "id" BIGSERIAL PRIMARY KEY,
   "name" VARCHAR(200) NOT NULL,
@@ -105,6 +118,7 @@ CREATE TABLE "suppliers" (
   "address" TEXT
 );
 
+-- Thông tin tổng của phiếu nhập liên kết với nhà cung cấp.
 CREATE TABLE "purchase_receipts" (
   "id" BIGSERIAL PRIMARY KEY,
   "supplier_id" BIGINT NOT NULL,
@@ -115,6 +129,7 @@ CREATE TABLE "purchase_receipts" (
   CONSTRAINT ck_pr_status CHECK (status IN ('PENDING','COMPLETED','CANCELLED'))
 );
 
+-- Các sản phẩm, số lượng và giá nhập theo phiếu.
 CREATE TABLE "purchase_receipt_items" (
   "purchase_receipt_id" BIGINT NOT NULL,
   "product_id" BIGINT NOT NULL,
@@ -125,6 +140,7 @@ CREATE TABLE "purchase_receipt_items" (
   CONSTRAINT ck_pri_amount CHECK (amount = quantity * unit_price)
 );
 
+-- Chương trình đặt thời gian và trạng thái chung cho ưu đãi.
 CREATE TABLE "promotion_programs" (
   "id" BIGSERIAL PRIMARY KEY,
   "name" VARCHAR(200) NOT NULL,
@@ -135,6 +151,7 @@ CREATE TABLE "promotion_programs" (
   CHECK (end_date >= start_date)
 );
 
+-- Cấu hình giảm giá cho một sản phẩm trong chương trình.
 CREATE TABLE "product_discounts" (
   "id" BIGSERIAL PRIMARY KEY,
   "promotion_program_id" BIGINT NOT NULL,
@@ -145,6 +162,7 @@ CREATE TABLE "product_discounts" (
   CHECK (end_date >= start_date)
 );
 
+-- Cấu hình giảm theo ngưỡng giá trị đơn hàng.
 CREATE TABLE "order_discounts" (
   "id" BIGSERIAL PRIMARY KEY,
   "promotion_program_id" BIGINT NOT NULL,
@@ -155,6 +173,7 @@ CREATE TABLE "order_discounts" (
   CHECK (end_date >= start_date)
 );
 
+-- Mã giảm giá, điều kiện áp dụng và bộ đếm sử dụng.
 CREATE TABLE "vouchers" (
   "id" BIGSERIAL PRIMARY KEY,
   "promotion_program_id" BIGINT NOT NULL,
@@ -264,7 +283,6 @@ ALTER TABLE "vouchers" ADD FOREIGN KEY ("promotion_program_id") REFERENCES "prom
 --   4) moi chuyen sang CONFIRMED / COMPLETED / CANCELLED.
 -- total_amount cua don hang = tong tien hang - discount_amount.
 -- =====================================================================
-BEGIN;
  
 -- ---------------------------------------------------------------------
 -- USERS: 3 admin (id 1-3), 10 staff (id 4-13), 20 customer (id 14-33)
@@ -442,16 +460,16 @@ INSERT INTO suppliers (id, name, phone, email, address) VALUES
 -- PROMOTION PROGRAMS (10)
 -- ---------------------------------------------------------------------
 INSERT INTO promotion_programs (id, name, description, start_date, end_date, status) VALUES
-(1,  'Khai truong showroom',    'Giam gia mung khai truong showroom',  '2026-01-01 00:00:00', '2026-03-31 23:59:59', 'INACTIVE'),
-(2,  'Mua he soi dong',         'Uu dai noi that mua he',              '2026-05-01 00:00:00', '2026-08-31 23:59:59', 'INACTIVE'),
-(3,  'Tet Nguyen Dan 2026',     'Uu dai sam noi that don Tet',         '2026-01-15 00:00:00', '2026-02-28 23:59:59', 'INACTIVE'),
-(4,  'Black Friday',            'Sieu sale cuoi nam',                  '2026-11-20 00:00:00', '2026-11-30 23:59:59', 'DRAFT'),
-(5,  'Sinh nhat showroom',      'Mung sinh nhat showroom',             '2026-10-01 00:00:00', '2026-10-31 23:59:59', 'ACTIVE'),
-(6,  'Khach hang than thiet',   'Uu dai quanh nam cho khach quen',     '2026-01-01 00:00:00', '2026-12-31 23:59:59', 'ACTIVE'),
-(7,  'Giam gia 11.11',          'Ngay doi doi 11.11',                  '2026-11-11 00:00:00', '2026-11-12 23:59:59', 'DRAFT'),
-(8,  'Chao ban moi',            'Uu dai cho khach hang moi',           '2026-09-01 00:00:00', '2026-12-31 23:59:59', 'ACTIVE'),
-(9,  'Thanh ly cuoi nam',       'Thanh ly mau trung bay cuoi nam',     '2026-10-01 00:00:00', '2026-12-31 23:59:59', 'ACTIVE'),
-(10, 'Uu dai tan gia',          'Uu dai cho khach mua noi that tan gia','2026-08-15 00:00:00','2026-10-31 23:59:59', 'ACTIVE');
+(1,  'Khai trương cửa hàng',    'Giảm giá mừng khai trương cửa hàng', '2026-01-01 00:00:00', '2026-03-31 23:59:59', 'INACTIVE'),
+(2,  'Mùa hè sôi động',         'Ưu đãi nội thất mùa hè',             '2026-05-01 00:00:00', '2026-08-31 23:59:59', 'INACTIVE'),
+(3,  'Tết Nguyên đán 2026',     'Ưu đãi sắm nội thất đón Tết',        '2026-01-15 00:00:00', '2026-02-28 23:59:59', 'INACTIVE'),
+(4,  'Black Friday',           'Siêu ưu đãi cuối năm',               '2026-11-20 00:00:00', '2026-11-30 23:59:59', 'DRAFT'),
+(5,  'Sinh nhật cửa hàng',      'Mừng sinh nhật cửa hàng',            '2026-10-01 00:00:00', '2026-10-31 23:59:59', 'ACTIVE'),
+(6,  'Khách hàng thân thiết',   'Ưu đãi quanh năm cho khách quen',    '2026-01-01 00:00:00', '2026-12-31 23:59:59', 'ACTIVE'),
+(7,  'Giảm giá 11.11',          'Ngày đôi 11.11',                    '2026-11-11 00:00:00', '2026-11-12 23:59:59', 'DRAFT'),
+(8,  'Chào bạn mới',            'Ưu đãi cho khách hàng mới',          '2026-09-01 00:00:00', '2026-12-31 23:59:59', 'ACTIVE'),
+(9,  'Thanh lý cuối năm',       'Thanh lý mẫu trưng bày cuối năm',    '2026-10-01 00:00:00', '2026-12-31 23:59:59', 'ACTIVE'),
+(10, 'Ưu đãi tân gia',          'Ưu đãi cho khách mua nội thất tân gia', '2026-08-15 00:00:00', '2026-10-31 23:59:59', 'ACTIVE');
  
 -- PRODUCT_DISCOUNTS (15) - ngay lay theo chuong trinh
 INSERT INTO product_discounts (promotion_program_id, product_id, discount_percent, start_date, end_date)
@@ -663,29 +681,14 @@ WHERE id IN (1,2,3,4,5,6,7,8,9,11,12,13);
 UPDATE purchase_receipts SET status = 'CANCELLED' WHERE id = 10;
  
 -- ---------------------------------------------------------------------
--- Dong bo lai sequence sau khi insert id thu cong
+-- Du lieu bo sung
 -- ---------------------------------------------------------------------
--- SELECT setval(pg_get_serial_sequence('users', 'id'),              (SELECT MAX(id) FROM users));
--- SELECT setval(pg_get_serial_sequence('customers', 'id'),          (SELECT MAX(id) FROM customers));
--- SELECT setval(pg_get_serial_sequence('staff', 'id'),              (SELECT MAX(id) FROM staff));
--- SELECT setval(pg_get_serial_sequence('admins', 'id'),             (SELECT MAX(id) FROM admins));
--- SELECT setval(pg_get_serial_sequence('categories', 'id'),         (SELECT MAX(id) FROM categories));
--- SELECT setval(pg_get_serial_sequence('products', 'id'),           (SELECT MAX(id) FROM products));
--- SELECT setval(pg_get_serial_sequence('carts', 'id'),              (SELECT MAX(id) FROM carts));
--- SELECT setval(pg_get_serial_sequence('orders', 'id'),             (SELECT MAX(id) FROM orders));
--- SELECT setval(pg_get_serial_sequence('suppliers', 'id'),          (SELECT MAX(id) FROM suppliers));
--- SELECT setval(pg_get_serial_sequence('purchase_receipts', 'id'),  (SELECT MAX(id) FROM purchase_receipts));
--- SELECT setval(pg_get_serial_sequence('promotion_programs', 'id'), (SELECT MAX(id) FROM promotion_programs));
--- SELECT setval(pg_get_serial_sequence('product_discounts', 'id'),  (SELECT MAX(id) FROM product_discounts));
--- SELECT setval(pg_get_serial_sequence('order_discounts', 'id'),    (SELECT MAX(id) FROM order_discounts));
--- SELECT setval(pg_get_serial_sequence('vouchers', 'id'),           (SELECT MAX(id) FROM vouchers));
- 
 INSERT INTO users (id, username, password_hash, role) VALUES (34, 'khachhangmoi', 'ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f', 'CUSTOMER');
 INSERT INTO customers (id, user_id, full_name, email, phone, address) VALUES (21, 34, 'Tran Van B', 'tranvanb@example.com', '0911223344', '456 Tran Hung Dao, Quan 5');
 INSERT INTO users (id, username, password_hash, role) VALUES (35, 'luugiahuy', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'CUSTOMER');
 INSERT INTO customers (id, user_id, full_name, email, phone, address) VALUES (22, 35, 'Luu Gia Huy', 'luugiahuy@example.com', '0909090909', '789 Nguyen Hue, Quan 1');
-INSERT INTO users (id, username, password_hash, role) VALUES (34, 'huyluu123', '4be1060d0223a3326c0984b286725e7e1c900ce1bf28539eb6442eb7df6b803d', 'CUSTOMER');
-INSERT INTO customers (id, user_id, full_name, email, phone, address) VALUES (21, 34, 'Luu Gia Huy', 'huyluu123@gmail.com', '0912345678', '12, lac long quan, quan 11');
+INSERT INTO users (id, username, password_hash, role) VALUES (1001, 'huyluu123', '4be1060d0223a3326c0984b286725e7e1c900ce1bf28539eb6442eb7df6b803d', 'CUSTOMER');
+INSERT INTO customers (id, user_id, full_name, email, phone, address) VALUES (1001, 1001, 'Luu Gia Huy', 'huyluu123@gmail.com', '0912345678', '12, lac long quan, quan 11');
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (21, 21, '2026-10-12 16:46:58', 'PENDING', 8900000, 0);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (21, 8, 1, 8900000, 8900000);
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (22, 21, '2026-10-12 16:47:52', 'PENDING', 28800000, 0);
@@ -729,8 +732,8 @@ INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VAL
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (38, 13, 1, 3600000, 3600000);
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (39, 21, '2026-10-14 11:40:05', 'PENDING', 12960000, 0);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (39, 9, 2, 7200000, 14400000);
-INSERT INTO users (id, username, password_hash, role) VALUES (35, 'alert("hello")', '03537fb7ca693e4435490c4793e978d31c74adab4743c4ea09038b3e50a00d4c', 'CUSTOMER');
-INSERT INTO customers (id, user_id, full_name, email, phone, address) VALUES (22, 35, 'Phùng Thanh Độ Nà Ná Na Na', 'conbodo@gmail.com', '0912091989', '120 An Liễng, Hà Lội');
+INSERT INTO users (id, username, password_hash, role) VALUES (1002, 'alert("hello")', '03537fb7ca693e4435490c4793e978d31c74adab4743c4ea09038b3e50a00d4c', 'CUSTOMER');
+INSERT INTO customers (id, user_id, full_name, email, phone, address) VALUES (1002, 1002, 'Phùng Thanh Độ Nà Ná Na Na', 'conbodo@gmail.com', '0912091989', '120 An Liễng, Hà Lội');
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (40, 21, '2026-10-14 15:53:31', 'PENDING', 459050000, 0);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (40, 1, 18, 14500000, 261000000);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (40, 2, 14, 9800000, 137200000);
@@ -756,11 +759,11 @@ INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (44, 1, 1, 14500000, 14500000);
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (45, 21, '2026-10-28 15:21:09', 'PENDING', 9800000, 0);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (45, 2, 1, 9800000, 9800000);
-INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (46, 21, '2026-10-29 11:12:08', 'PENDING', 111500000, 0);
-INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (46, 1, 1, 14500000, 14500000);
-INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (46, 2, 1, 9800000, 9800000);
-INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (46, 3, 1, 4200000, 4200000);
-INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (46, 4, 13, 6500000, 84500000);
+INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (48, 21, '2026-10-29 11:12:08', 'PENDING', 111500000, 0);
+INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (48, 1, 1, 14500000, 14500000);
+INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (48, 2, 1, 9800000, 9800000);
+INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (48, 3, 1, 4200000, 4200000);
+INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (48, 4, 13, 6500000, 84500000);
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (47, 21, '2026-10-29 11:21:42', 'PENDING', 43400000, 0);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (47, 2, 4, 9800000, 39200000);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (47, 3, 1, 4200000, 4200000);
@@ -785,4 +788,63 @@ INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (57, 20, 20, 5900000, 118000000);
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (58, 21, '2026-11-09 20:02:37', 'PENDING', 70800000, 0);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (58, 20, 12, 5900000, 70800000);
-COMMIT;
+-- Thuộc tính mô tả bổ sung dùng trên trang chi tiết sản phẩm.
+CREATE TABLE "product_details" (
+  "id" BIGSERIAL PRIMARY KEY,
+  "product_id" BIGINT UNIQUE NOT NULL,
+  "sku" VARCHAR(50) UNIQUE NOT NULL,
+  "brand" VARCHAR(100),
+  "origin" VARCHAR(100),
+  "material" TEXT,
+  "dimensions" VARCHAR(150),
+  "weight_kg" NUMERIC(8,2),
+  "color" VARCHAR(100),
+  "warranty_months" INTEGER NOT NULL DEFAULT 12 CHECK (warranty_months >= 0),
+  "care_instructions" TEXT,
+  "detailed_description" TEXT,
+  "created_at" TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+  CONSTRAINT fk_product_details_product FOREIGN KEY ("product_id") REFERENCES "products" ("id") ON DELETE CASCADE
+);
+
+CREATE INDEX "idx_product_details_product" ON "product_details" ("product_id");
+
+INSERT INTO "product_details" (
+  "product_id", "sku", "brand", "origin", "material", "dimensions", "weight_kg", "color", "warranty_months", "care_instructions", "detailed_description"
+) VALUES
+(1,  'SF-MILAN-001',   'Nội Thất Milan',   'Việt Nam',   'Khung gỗ sồi tự nhiên kết hợp ván ép chịu lực, đệm mút D40 bọc vải nỉ Milan chống thấm nhẹ', 'Dài 300cm x Rộng 170cm x Cao 85cm', 78.50, 'Xanh rêu / Xám nhạt', 24, 'Hút bụi định kỳ bằng đầu hút mềm, xử lý vết bẩn ngay bằng khăn ẩm sạch, tránh ánh nắng trực tiếp.', 'Sofa góc chữ L thiết kế hiện đại phù hợp phòng khách rộng, phần tựa lưng êm ái nâng đỡ cột sống, chân ghế gỗ sồi chắc chắn chịu lực cao.'),
+(2,  'SF-OSLO-002',    'Oslo Home',        'Việt Nam',   'Khung gỗ thông đã qua xử lý chống mối mọt, đệm mút đàn hồi cao bọc da PU cao cấp chống bong tróc', 'Dài 210cm x Rộng 88cm x Cao 82cm', 48.00, 'Nâu da bò / Đen', 24, 'Lau sạch bề mặt bằng khăn mềm ẩm, dùng dung dịch dưỡng da chuyên dụng 3 tháng/lần, tránh vật sắc nhọn.', 'Sofa băng 3 chỗ phong cách Bắc Âu tối giản, bề mặt da PU mềm mịn thoáng khí, dễ vệ sinh và tạo điểm nhấn sang trọng cho không gian tiếp khách.'),
+(3,  'GH-RELAX-003',   'Relax Living',     'Việt Nam',   'Khung thép sơn tĩnh điện kết hợp chân bập bênh gỗ tần bì, đệm bông ép bọc vải bố dệt kim', 'Dài 95cm x Rộng 72cm x Cao 98cm', 16.50, 'Kem / Xám ghi', 12, 'Tháo vỏ đệm giặt nhẹ ở chế độ giặt tay, lau khô phần khung gỗ và kim loại bằng khăn mềm.', 'Ghế thư giãn bập bênh có độ ngả lưng công thái học giúp giảm áp lực vùng thắt lưng, thích hợp đọc sách, nghỉ ngơi tại phòng khách hoặc phòng ngủ.'),
+(4,  'BA-NORDIC-004',  'Nordic Wood',      'Việt Nam',   '100% gỗ cao su tự nhiên tẩm sấy đạt chuẩn xuất khẩu, phủ sơn PU mờ 3 lớp chống trầy và chống ẩm', 'Dài 160cm x Rộng 80cm x Cao 75cm', 32.00, 'Vàng gỗ tự nhiên / Nâu óc chó', 24, 'Dùng lót ly khi đặt đồ nóng, lau khô ngay nếu đổ nước lên mặt bàn, tránh đặt gần nguồn nhiệt cao.', 'Bàn ăn chữ nhật 6 chỗ ngồi với các góc cạnh được bo tròn an toàn, vân gỗ tự nhiên ấm cúng, kết cấu mộng gỗ chắc chắn không rung lắc.'),
+(5,  'BA-VENUS-005',   'Venus Decor',      'Nhập khẩu',  'Mặt đá ceramic nhân tạo chống trầy xước và chịu nhiệt cao, khung chân thép carbon sơn tĩnh điện', 'Dài 120cm x Rộng 75cm x Cao 75cm', 38.00, 'Trắng vân mây / Đen nhám', 24, 'Lau sạch mặt đá bằng khăn ẩm và nước lau kính thông thường, hạn chế va đập mạnh vào cạnh bàn.', 'Bàn ăn mặt đá ceramic 4 chỗ sang trọng, bề mặt chống thấm ố cà phê và dầu mỡ hiệu quả, chân bàn thanh thoát tối ưu diện tích phòng ăn.'),
+(6,  'GA-LUNA-006',    'Nordic Wood',      'Việt Nam',   'Khung gỗ sồi tự nhiên nguyên khối, mặt ngồi lót đệm mút bọc vải nỉ mềm mại', 'Rộng 46cm x Sâu 50cm x Cao 82cm', 6.20, 'Gỗ tự nhiên - Đệm xám', 12, 'Hút bụi phần đệm định kỳ, lau khung gỗ bằng khăn khô mềm, tránh ngâm nước trực tiếp.', 'Ghế ăn lưng cong ôm trọn phần lưng người ngồi, kết hợp đệm bọc êm ái giúp ngồi dùng bữa lâu mà không gây mỏi.'),
+(7,  'GB-LOFT-007',    'Loft Industrial',  'Việt Nam',   'Khung sắt hộp sơn tĩnh điện đen nhám chống gỉ, mặt ngồi gỗ thông ghép phủ bóng', 'Rộng 40cm x Sâu 40cm x Cao 75cm', 5.80, 'Đen - Nâu gỗ', 12, 'Lau bằng khăn ẩm vắt khô, kiểm tra và siết chặt ốc vít định kỳ 6 tháng/lần.', 'Ghế bar chân cao 75cm phong cách công nghiệp mạnh mẽ, có thanh gác chân tiện lợi, phù hợp quầy bar bếp hoặc bàn đảo.'),
+(8,  'GI-HANA-008',    'Hana Furniture',   'Việt Nam',   'Gỗ sồi trắng tự nhiên nhập khẩu, thang giường gỗ cứng chịu lực, dát giường nan cong đàn hồi', 'Dài 208cm x Rộng 188cm x Cao 105cm (Lọt lòng 180x200cm)', 65.00, 'Vàng sồi tự nhiên', 36, 'Vệ sinh bằng khăn mềm khô, đặt giường ở nơi khô ráo thoáng mát, tránh kéo lê khi di chuyển.', 'Giường ngủ gỗ sồi 1m8 chắc chắn, thiết kế đầu giường nghiêng nhẹ hỗ trợ tựa lưng đọc sách, kết cấu bền bỉ không phát tiếng kêu khi sử dụng.'),
+(9,  'GI-ROYAL-009',   'Royal Bedding',    'Việt Nam',   'Khung gỗ thông tự nhiên kết hợp gỗ MDF lõi xanh chống ẩm, đầu giường bọc nệm mút vải nhung nỉ', 'Dài 212cm x Rộng 168cm x Cao 110cm (Lọt lòng 160x200cm)', 58.00, 'Xám lông chuột / Kem sữa', 24, 'Hút bụi phần đầu giường bọc vải mỗi tuần, tránh để chất lỏng thấm vào lớp nệm.', 'Giường bọc nệm 1m6 mang lại cảm giác êm ái và ấm áp cho phòng ngủ hiện đại, chiều cao thành giường tiêu chuẩn phù hợp nhiều loại nệm.'),
+(10, 'TU-ALICE-010',   'Minh Long Home',   'Việt Nam',   'Gỗ công nghiệp MDF lõi xanh chống ẩm dày 17mm phủ Melamine chống trầy, bản lề giảm chấn inox', 'Dài 120cm x Sâu 55cm x Cao 200cm', 72.00, 'Trắng phối vân gỗ sồi', 24, 'Lau bề mặt bằng khăn ẩm vắt kiệt nước, không treo quá tải trọng thanh treo đồ.', 'Tủ quần áo 3 cánh chia khoang treo đồ dài và ngăn gấp thông minh, sử dụng bản lề giảm chấn đóng mở êm ái không gây tiếng ồn.'),
+(11, 'TG-SMART-011',   'Minh Long Home',   'Việt Nam',   'Gỗ MDF phủ Melamine chống trầy xước, phụ kiện trục xoay cánh lật bằng thép sơn tĩnh điện', 'Dài 80cm x Sâu 30cm x Cao 115cm', 26.00, 'Vân gỗ sáng / Trắng', 12, 'Đặt tủ nơi khô ráo, vệ sinh định kỳ các ngăn lật để tránh bụi bẩn tích tụ.', 'Tủ giày thông minh 5 tầng thiết kế siêu mỏng tiết kiệm diện tích hành lang, sức chứa lên đến 20-25 đôi giày dép các loại.'),
+(12, 'BL-OFFICE-012',  'An Phát Office',   'Việt Nam',   'Mặt bàn gỗ MDF phủ Melamine dày 25mm chống thấm nước, khung chân sắt hộp chữ U sơn tĩnh điện', 'Dài 120cm x Rộng 60cm x Cao 75cm', 21.00, 'Mặt vân gỗ - Chân đen', 12, 'Lau sạch mặt bàn bằng khăn mềm, sử dụng đế lót chuột để bảo vệ bề mặt phủ.', 'Bàn làm việc chân sắt chữ U vững chãi, trang bị sẵn lỗ luồn dây điện gọn gàng trên mặt bàn, phù hợp góc làm việc tại nhà và văn phòng.'),
+(13, 'GC-ERGO-013',    'ErgoTech',         'Nhập khẩu',  'Tựa lưng lưới thoáng khí đàn hồi cao, khung nhựa PP nguyên sinh, piston thủy lực Class-3, chân hợp kim nhôm', 'Rộng 64cm x Sâu 62cm x Cao 115-125cm', 15.50, 'Đen / Xám', 24, 'Hút bụi bề mặt lưới định kỳ, lau trục piston và bánh xe bằng khăn khô, tránh đứng lên ghế.', 'Ghế công thái học hỗ trợ thắt lưng điều chỉnh linh hoạt, kê tay 3D và tựa đầu 2D giúp giảm đau mỏi cổ vai gáy khi ngồi làm việc nhiều giờ.'),
+(14, 'KS-BOOKIE-014',  'Bookie Decor',     'Việt Nam',   'Gỗ công nghiệp MDF phủ Melamine chống trầy xước, kết cấu thanh giằng chống rung lắc', 'Rộng 80cm x Sâu 30cm x Cao 160cm', 24.00, 'Nâu vân gỗ / Trắng', 12, 'Phân bổ sách nặng ở các tầng dưới để đảm bảo cân bằng, lau bụi bằng khăn khô mềm.', 'Kệ sách gỗ 5 tầng thiết kế mở hiện đại, khoảng cách giữa các tầng rộng rãi giúp lưu trữ sách khổ lớn, hồ sơ hoặc đồ trang trí.'),
+(15, 'KT-NOVA-015',    'Nova Living',      'Việt Nam',   'Gỗ óc chó tự nhiên kết hợp veneer óc chó cao cấp, ray trượt ngăn kéo giảm chấn 3 tầng', 'Dài 180cm x Rộng 40cm x Cao 52cm', 35.00, 'Nâu trầm gỗ óc chó', 24, 'Lau bằng khăn mềm khô, tránh đặt các thiết bị tỏa nhiệt quá lớn trực tiếp lên mặt gỗ không có đế cách nhiệt.', 'Kệ tivi 1m8 thiết kế tinh tế với 2 ngăn kéo lớn và hộc mở trung tâm để đầu thu, mang lại vẻ đẹp sang trọng cho phòng khách.'),
+(16, 'DC-CRYSTAL-016', 'Ánh Dương Light',  'Nhập khẩu',  'Khung hợp kim mạ vàng tĩnh điện chống oxy hóa, hạt pha lê K9 tán sắc cao, bóng LED đui E14 tiết kiệm điện', 'Đường kính 75cm x Cao 65cm (Dây treo chỉnh 40cm)', 11.20, 'Vàng ánh kim - Pha lê trong', 24, 'Ngắt nguồn điện trước khi vệ sinh, dùng chổi lông mềm hoặc khăn lau kính chuyên dụng để làm sạch pha lê.', 'Đèn chùm pha lê 8 bóng tạo hiệu ứng ánh sáng lấp lánh sang trọng, phù hợp trần phòng khách, sảnh hoặc khu vực bàn ăn lớn.'),
+(17, 'DS-ARC-017',     'Ánh Dương Light',  'Nhập khẩu',  'Thân đèn thép sơn tĩnh điện chống gỉ, đế đá cẩm thạch nặng giữ thăng bằng, chao đèn vải lanh tán sáng dịu', 'Rộng 35cm x Cao 180cm', 8.50, 'Đen nhám - Chao kem', 12, 'Lau thân đèn bằng khăn khô mềm, sử dụng bóng LED công suất tối đa 15W để tránh làm nóng chao vải.', 'Đèn sàn dáng cao thanh lịch cung cấp ánh sáng vàng ấm dịu nhẹ cho góc đọc sách hoặc cạnh ghế sofa.'),
+(18, 'TH-LOUNGE-018',  'Hoàng Long Decor', 'Thổ Nhĩ Kỳ', 'Sợi tổng hợp Polypropylene dệt mật độ cao chống bám bụi, mặt dưới dệt đế đay chống trượt', 'Dài 300cm x Rộng 200cm x Dày 1.2cm', 9.80, 'Xám họa tiết trừu tượng', 12, 'Hút bụi 2 lần/tuần, giặt khô định kỳ mỗi 6 tháng, không giặt máy ở chế độ vắt mạnh.', 'Thảm lông ngắn phòng khách kích thước lớn 2x3m mềm êm dưới chân, sợi dệt chắc chắn không rụng lông và an toàn cho gia đình có trẻ nhỏ.'),
+(19, 'RC-SUNBLOCK-019','Hoàng Long Decor', 'Việt Nam',   'Vải polyester dệt 3 lớp phủ cao su non cản sáng 90%, thanh treo hợp kim nhôm sơn tĩnh điện', 'Rộng 280cm x Cao 240cm (Bộ 2 cánh)', 4.50, 'Xám xanh / Be nhạt', 12, 'Tháo móc treo và giặt máy chế độ nhẹ với nước lạnh, ủi hơi nước ở nhiệt độ thấp để giữ nếp.', 'Rèm cửa vải chống nắng 2 lớp giúp cách nhiệt, giảm tiếng ồn và bảo vệ nội thất bên trong khỏi tia UV.'),
+(20, 'NE-DREAMY-020',  'Nệm Đông Phương',  'Việt Nam',   'Lõi cao su non Memory Foam tỷ trọng cao kết hợp lớp thoáng khí, áo nệm vải gấm Damask kháng khuẩn', 'Dài 200cm x Rộng 160cm x Dày 15cm', 22.00, 'Trắng kem hoa văn chìm', 60, 'Đặt nệm trên bề mặt phẳng, xoay đầu nệm mỗi 3 tháng, giặt vỏ áo nệm định kỳ và không phơi lõi nệm dưới nắng gắt.', 'Nệm cao su non 1m6 nâng đỡ đa vùng theo đường cong cơ thể, hạn chế rung lắc khi trở mình và mang lại giấc ngủ sâu.');
+
+-- Keep generated IDs above the explicit seed IDs, including on manual imports.
+DO $$
+DECLARE
+  table_name TEXT;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY['users', 'customers', 'staff', 'admins',
+    'categories', 'products', 'carts', 'orders', 'suppliers', 'purchase_receipts',
+    'promotion_programs', 'product_discounts', 'order_discounts', 'vouchers', 'product_details']
+  LOOP
+    EXECUTE format('SELECT setval(pg_get_serial_sequence(%L, ''id''), COALESCE(MAX(id), 0) + 1, false) FROM %I',
+                   table_name, table_name);
+  END LOOP;
+END
+$$;
+
+COMMIT;

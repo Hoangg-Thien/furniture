@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +36,7 @@ import furniture.repository.AdminProductRepository;
 import furniture.repository.AdminPromotionRepository;
 import furniture.service.AdminPromotionService;
 
+// Kiểm tra cấu hình chương trình và vòng đời voucher.
 @ExtendWith(MockitoExtension.class)
 class AdminPromotionServiceTest {
 
@@ -181,20 +183,19 @@ class AdminPromotionServiceTest {
     @DisplayName("TC10 - Xóa chiến dịch đã có voucher được khách dùng trong đơn hàng phải chặn")
     void deleteProgram_HasUsedVouchers_ThrowsIllegalStateException() {
         when(promotionRepository.existsById(2L)).thenReturn(true);
-        when(promotionRepository.countUsedVouchersByProgramId(2L)).thenReturn(5L);
+        when(promotionRepository.deleteProgram(2L)).thenReturn(0);
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
                 promotionService.deleteProgram(2L)
         );
-        assertTrue(ex.getMessage().contains("Không thể xóa chương trình khuyến mãi đã có 5 voucher"));
-        verify(promotionRepository, never()).deleteProgram(2L);
+        assertTrue(ex.getMessage().contains("voucher đã sử dụng"));
     }
 
     @Test
     @DisplayName("TC11 - Xóa chiến dịch thành công khi chưa phát sinh đơn hàng")
     void deleteProgram_Success() {
         when(promotionRepository.existsById(3L)).thenReturn(true);
-        when(promotionRepository.countUsedVouchersByProgramId(3L)).thenReturn(0L);
+        when(promotionRepository.deleteProgram(3L)).thenReturn(1);
 
         promotionService.deleteProgram(3L);
 
@@ -249,7 +250,7 @@ class AdminPromotionServiceTest {
         when(promotionRepository.findById(1L)).thenReturn(prog);
         when(promotionRepository.existsVoucherCode("GIAM10")).thenReturn(false);
 
-        CreateVoucherRequest req = new CreateVoucherRequest("giam10", new BigDecimal("10"), new BigDecimal("2000000"), new BigDecimal("500000"), 100, null, null, "ACTIVE");
+        CreateVoucherRequest req = new CreateVoucherRequest("giam10", new BigDecimal("10"), new BigDecimal("2000000"), new BigDecimal("500000"), 100, null, null, "ACTIVE", "ORDER", null);
         when(promotionRepository.insertVoucher(eq(1L), eq(req), eq(now), eq(now.plusMonths(1)))).thenReturn(501L);
 
         VoucherDto mockVoucher = new VoucherDto(501L, 1L, "Khuyến mãi", "GIAM10", new BigDecimal("10"), new BigDecimal("2000000"), new BigDecimal("500000"), 100, 0, 100, now, now.plusMonths(1), "ACTIVE", false);
@@ -277,23 +278,68 @@ class AdminPromotionServiceTest {
         assertTrue(ex.getMessage().contains("đã tồn tại"));
     }
     @Test
-    void newVoucherCodesAreVipOnlyWhileAutomaticDiscountsStaySeparate() {
+    void newVoucherCodesSupportOrdersAndMembersWhileProductOffersStaySeparate() {
         when(promotionRepository.findById(1L)).thenReturn(new ProgramResponse(1L, "Test", "", now, now.plusDays(1), "ACTIVE"));
         for (var req : List.of(
-                scopedVoucher("OTHER", null), scopedVoucher("ORDER", null), scopedVoucher("PRODUCT", null),
+                scopedVoucher("OTHER", null), scopedVoucher("ORDER", 1L), scopedVoucher("PRODUCT", null),
                 scopedVoucher("PRODUCT", 99L), scopedVoucher("VIP", 1L))) {
             assertThrows(IllegalArgumentException.class, () -> promotionService.createVoucher(1L, req));
         }
         verify(promotionRepository, never()).insertVoucher(any(), any(), any(), any());
         assertEquals("VIP", new CreateVoucherRequest("NEW", BigDecimal.TEN, BigDecimal.ZERO, null, 10, null, null, "ACTIVE").voucherType());
-        var req = scopedVoucher("VIP", null);
-        when(promotionRepository.insertVoucher(eq(1L), eq(req), any(), any())).thenReturn(12L);
-        promotionService.createVoucher(1L, req);
-        verify(promotionRepository).insertVoucher(eq(1L), eq(req), any(), any());
+        for (String type : List.of("ORDER", "VIP")) {
+            var req = scopedVoucher(type, null);
+            when(promotionRepository.insertVoucher(eq(1L), eq(req), any(), any())).thenReturn(12L);
+            promotionService.createVoucher(1L, req);
+            verify(promotionRepository).insertVoucher(eq(1L), eq(req), any(), any());
+        }
+    }
+
+    @Test
+    void defaultCodesAreReservedForEveryVoucherType() {
+        when(promotionRepository.findById(1L)).thenReturn(new ProgramResponse(1L, "Test", "", now, now.plusDays(1), "ACTIVE"));
+        for (String code : List.of(" uudaibac ", "UUDAIVANG", "UUDAIBACHKIM", "UUDAIKIMCUONG")) {
+            for (String type : List.of("ORDER", "VIP")) {
+                var request = new CreateVoucherRequest(code, BigDecimal.TEN, BigDecimal.ZERO, null, 10, null, null,
+                        "INACTIVE", type, null);
+                var error = assertThrows(IllegalArgumentException.class, () -> promotionService.createVoucher(1L, request));
+                assertTrue(error.getMessage().contains("mã thành viên mặc định"));
+            }
+        }
+        verify(promotionRepository, never()).insertVoucher(any(), any(), any(), any());
     }
 
     private CreateVoucherRequest scopedVoucher(String type, Long productId) {
         return new CreateVoucherRequest("SCOPE", BigDecimal.TEN, BigDecimal.ZERO, null, 10, null, null, "ACTIVE", type, productId);
+    }
+
+    @Test
+    void orderExamplesCreateMissingDraftsWithCampaignDates() {
+        var program = new ProgramResponse(1L, "Test", "", now, now.plusDays(1), "ACTIVE");
+        when(promotionRepository.findById(1L)).thenReturn(program);
+        when(promotionRepository.existsVoucherCode(any())).thenAnswer(call -> "HD-1-7TR".equals(call.getArgument(0)));
+
+        assertEquals(2, promotionService.createOrderVoucherExamples(1L));
+
+        var drafts = org.mockito.ArgumentCaptor.forClass(CreateVoucherRequest.class);
+        verify(promotionRepository, times(2)).insertVoucher(eq(1L), drafts.capture(), eq(now), eq(now.plusDays(1)));
+        assertEquals(List.of("HD-1-3TR", "HD-1-15TR"), drafts.getAllValues().stream().map(CreateVoucherRequest::code).toList());
+        assertTrue(drafts.getAllValues().stream().allMatch(request ->
+                "ORDER".equals(request.voucherType()) && "INACTIVE".equals(request.status())));
+    }
+
+    @Test
+    void unusedDefaultVoucherCanBeDeletedIndividually() {
+        var voucher = new VoucherDto(1L, 1L, "Test", "UUDAIKIMCUONG", BigDecimal.TEN, BigDecimal.ZERO,
+                null, 10, 0, 10, now, now.plusDays(1), "INACTIVE", false);
+        when(promotionRepository.findVoucherById(1L)).thenReturn(voucher);
+        when(promotionRepository.findById(1L)).thenReturn(new ProgramResponse(1L, "Test", "", now, now.plusDays(1), "ACTIVE"));
+        var request = new CreateVoucherRequest("OTHER", BigDecimal.TEN, BigDecimal.ZERO, null, 10, null, null,
+                "INACTIVE", voucher.voucherType(), null);
+        assertThrows(IllegalArgumentException.class, () -> promotionService.updateVoucher(1L, request));
+        when(promotionRepository.deleteUnusedVoucher(1L)).thenReturn(1);
+        assertEquals(false, promotionService.deleteVoucher(1L));
+        verify(promotionRepository).deleteUnusedVoucher(1L);
     }
 
 }

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { adminErrorMessage } from './adminDisplay'
 import { AlertCircle, History, RefreshCw, X } from 'lucide-react'
 import { getApiBaseUrl } from '../lib/apiConfig'
 import './ProductAuditDialog.css'
 
-const fields = { name: 'Tên sản phẩm', description: 'Mô tả', category_id: 'Danh mục', unit: 'Đơn vị tính', selling_price: 'Giá bán', quantity: 'Tồn kho', is_active: 'Hiển thị', image_url: 'Ảnh đại diện', images: 'Album ảnh' }
+const fields = { name: 'Tên sản phẩm', description: 'Mô tả', category_id: 'Danh mục', unit: 'Đơn vị tính', selling_price: 'Giá bán', quantity: 'Tồn kho', is_active: 'Hiển thị', image_url: 'Ảnh đại diện', images: 'Thư viện ảnh' }
+// Định dạng giá trị trước hoặc sau để có thể đọc trong bảng nhật ký.
 function displayValue(value) {
   if (value == null) return '—'
   try {
@@ -12,6 +14,7 @@ function displayValue(value) {
   } catch { return value }
 }
 
+// Hiển thị các trường sản phẩm đã đổi và người thực hiện.
 export default function ProductAuditDialog({ product, onClose }) {
   const [entries, setEntries] = useState([])
   const [loading, setLoading] = useState(true)
@@ -21,6 +24,7 @@ export default function ProductAuditDialog({ product, onClose }) {
   const request = useRef(null)
   const retryCursor = useRef(null)
 
+  // Tải lịch sử theo mã sản phẩm và ID mốc nếu đang mở thêm trang cũ.
   async function load(beforeId = null) {
     request.current?.abort()
     const controller = new AbortController()
@@ -37,7 +41,7 @@ export default function ProductAuditDialog({ product, onClose }) {
       setEntries(previous => beforeId == null ? data : [...previous, ...data])
       setHasMore(data.length === 50)
     } catch (failure) {
-      if (!controller.signal.aborted) setError(failure.message)
+      if (!controller.signal.aborted) setError(adminErrorMessage(failure))
     } finally {
       if (!controller.signal.aborted) setLoading(false)
     }
@@ -49,6 +53,7 @@ export default function ProductAuditDialog({ product, onClose }) {
     document.body.style.overflow = 'hidden'
     dialog.current.querySelector('button').focus()
     load()
+    // Hỗ trợ điều hướng bằng bàn phím khi hộp nhật ký đang mở.
     function handleKey(event) {
       if (event.key === 'Escape') onClose()
       if (event.key === 'Tab') {
@@ -84,7 +89,7 @@ export default function ProductAuditDialog({ product, onClose }) {
             <thead><tr><th scope="col">Thời gian</th><th scope="col">Người sửa</th><th scope="col">Trường</th><th scope="col">Trước</th><th scope="col">Sau</th></tr></thead>
             <tbody>{entries.map(entry => <tr key={entry.id}>
               <td><time dateTime={entry.changedAt}>{new Date(entry.changedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</time></td>
-              <td>{entry.actorUsername}<small>User ID: {entry.actorUserId}</small></td>
+              <td>{entry.actorUsername}<small>Mã tài khoản: {entry.actorUserId}</small></td>
               <td>{fields[entry.fieldName] || entry.fieldName}</td>
               <td><pre>{displayValue(entry.oldValue)}</pre></td><td><pre>{displayValue(entry.newValue)}</pre></td>
             </tr>)}</tbody>

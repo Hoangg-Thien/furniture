@@ -1,3 +1,4 @@
+// Kiểm tra dữ liệu và bố cục của trang tổng quan quản trị.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -25,8 +26,8 @@ try {
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => {
     Date.now = () => Date.parse('2026-11-10T18:30:00Z')
-    localStorage.setItem('furniture_custom_api_url', 'http://127.0.0.1:18080')
-    localStorage.setItem('furniture_admin_user', JSON.stringify({ role: 'ADMIN', accessToken: 'dashboard-test', apiBaseUrl: 'http://127.0.0.1:18080' }))
+    sessionStorage.setItem('furniture_custom_api_url', 'http://127.0.0.1:18080')
+    sessionStorage.setItem('furniture_admin_user', JSON.stringify({ role: 'ADMIN', accessToken: 'dashboard-test', apiBaseUrl: 'http://127.0.0.1:18080' }))
   })
   const path = '/__dashboard_check'
   await page.route(`**${path}`, async route => route.fulfill({ contentType: 'text/html', body: await server.transformIndexHtml(path, `
@@ -66,7 +67,7 @@ try {
     await route.fulfill({ json })
   })
   await page.goto(new URL(path, server.resolvedUrls.local[0]).href, { waitUntil: 'domcontentloaded' })
-  await page.getByText('Đang tải Dashboard...').waitFor()
+  await page.getByText('Đang tải trang tổng quan...').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Làm mới', exact: true }).isDisabled(), true)
   await page.waitForFunction(() => document.querySelector('.admin-dashboard-view')?.getAttribute('aria-busy') === 'true')
   const deadline = Date.now() + 10000
@@ -97,7 +98,7 @@ try {
   assert.equal(await page.locator('.dashboard-metric').count(), 0)
   mode = 'invalid'
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click()
-  await page.getByText('Dữ liệu Dashboard không hợp lệ. Vui lòng thử lại.').waitFor()
+  await page.getByText('Dữ liệu trang tổng quan không hợp lệ. Vui lòng thử lại.').waitFor()
   mode = 'empty'
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click()
   await page.getByText('Chưa có đơn hàng nào.', { exact: true }).waitFor()

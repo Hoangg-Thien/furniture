@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+// Thông tin hồ sơ và tài khoản liên kết gửi khi tạo nhân viên.
 public record CreateStaffRequest(
     @NotBlank(message = "Tên đăng nhập không được để trống")
     @Size(min = 4, max = 50, message = "Tên đăng nhập từ 4 đến 50 ký tự")

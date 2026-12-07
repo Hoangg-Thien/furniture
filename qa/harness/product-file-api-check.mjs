@@ -1,3 +1,4 @@
+// Kiểm tra backend xử lý tải và đọc file ảnh sản phẩm.
 import assert from 'node:assert/strict'
 import { adminApiHeaders } from './admin-auth.mjs'
 

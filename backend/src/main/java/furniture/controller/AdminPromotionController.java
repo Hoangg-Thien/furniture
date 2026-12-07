@@ -31,6 +31,7 @@ import furniture.model.admin.promotion.VoucherCheckRequest;
 import furniture.service.AdminPromotionService;
 import jakarta.validation.Valid;
 
+// API chương trình khuyến mãi, cấu hình giảm và vòng đời voucher.
 @RestController
 @RequestMapping("/api/admin/promotions")
 @CrossOrigin(origins = "*")
@@ -42,6 +43,7 @@ public class AdminPromotionController {
         this.adminPromotionService = adminPromotionService;
     }
 
+    // GET /api/admin/promotions — Lấy các chương trình theo bộ lọc tên và trạng thái.
     @GetMapping
     public ResponseEntity<List<ProgramResponse>> getAllPrograms(
             @RequestParam(required = false) String search,
@@ -50,6 +52,7 @@ public class AdminPromotionController {
         return ResponseEntity.ok(list);
     }
 
+    // GET /api/admin/promotions/{id} — Tra một chương trình và báo lỗi nếu không tìm thấy.
     @GetMapping("/{id}")
     public ResponseEntity<?> getProgramById(@PathVariable Long id) {
         try {
@@ -60,6 +63,7 @@ public class AdminPromotionController {
         }
     }
 
+    // GET /api/admin/promotions/{id}/detail — Ghép chương trình với các mức giảm và voucher để mở màn chi tiết.
     @GetMapping("/{id}/detail")
     public ResponseEntity<?> getProgramDetail(@PathVariable Long id) {
         try {
@@ -70,6 +74,7 @@ public class AdminPromotionController {
         }
     }
 
+    // POST /api/admin/promotions/vouchers/{id}/check — Chuẩn bị dữ liệu giả định rồi mô phỏng kiểm tra mã cho màn quản trị.
     @PostMapping("/vouchers/{id}/check")
     public ResponseEntity<?> checkVoucher(@PathVariable Long id, @RequestBody VoucherCheckRequest req) {
         try {
@@ -79,6 +84,7 @@ public class AdminPromotionController {
         }
     }
 
+    // POST /api/admin/promotions — Kiểm tra tên, thời gian và trạng thái trước khi tạo chương trình.
     @PostMapping
     public ResponseEntity<?> createProgram(@Valid @RequestBody CreateProgramRequest req) {
         try {
@@ -89,6 +95,7 @@ public class AdminPromotionController {
         }
     }
 
+    // PUT /api/admin/promotions/{id} — Kiểm tra cấu hình mới và giữ đúng bản ghi chương trình đang sửa.
     @PutMapping("/{id}")
     public ResponseEntity<?> updateProgram(
             @PathVariable Long id,
@@ -101,6 +108,7 @@ public class AdminPromotionController {
         }
     }
 
+    // PUT /api/admin/promotions/{id}/status — Đổi trạng thái chương trình trong tập giá trị được hỗ trợ.
     @PutMapping("/{id}/status")
     public ResponseEntity<?> updateProgramStatus(
             @PathVariable Long id,
@@ -118,6 +126,7 @@ public class AdminPromotionController {
         }
     }
 
+    // DELETE /api/admin/promotions/{id} — Kiểm tra các dữ liệu liên quan trước khi xóa chương trình.
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteProgram(@PathVariable Long id) {
         try {
@@ -145,6 +154,7 @@ public class AdminPromotionController {
         }
     }
 
+    // DELETE /api/admin/promotions/{id}/product-discounts/{discountId} — Gỡ cấu hình giảm riêng theo sản phẩm.
     @DeleteMapping("/{id}/product-discounts/{discountId}")
     public ResponseEntity<?> deleteProductDiscount(
             @PathVariable Long id,
@@ -172,6 +182,7 @@ public class AdminPromotionController {
         }
     }
 
+    // DELETE /api/admin/promotions/{id}/order-discounts/{discountId} — Gỡ cấu hình giảm theo giá trị đơn.
     @DeleteMapping("/{id}/order-discounts/{discountId}")
     public ResponseEntity<?> deleteOrderDiscount(
             @PathVariable Long id,
@@ -195,10 +206,9 @@ public class AdminPromotionController {
         return ResponseEntity.ok(list);
     }
 
+    // POST /api/admin/promotions/{id}/vouchers — Kiểm tra kiểu và ràng buộc mã trước khi ghi voucher mới.
     @PostMapping("/{id}/vouchers")
-    public ResponseEntity<?> createVoucher(
-            @PathVariable Long id,
-            @Valid @RequestBody CreateVoucherRequest req) {
+    public ResponseEntity<?> createVoucher(@PathVariable Long id, @Valid @RequestBody CreateVoucherRequest req) {
         try {
             VoucherDto created = adminPromotionService.createVoucher(id, req);
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
@@ -207,6 +217,17 @@ public class AdminPromotionController {
         }
     }
 
+    // POST /api/admin/promotions/{id}/vouchers/order-examples — Tạo các mẫu voucher theo giá trị đơn cho chương trình đã chọn.
+    @PostMapping("/{id}/vouchers/order-examples")
+    public ResponseEntity<?> createOrderVoucherExamples(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(Map.of("created", adminPromotionService.createOrderVoucherExamples(id)));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    // PUT /api/admin/promotions/vouchers/{voucherId} — Cập nhật cấu hình của voucher còn đủ điều kiện chỉnh sửa.
     @PutMapping("/vouchers/{voucherId}")
     public ResponseEntity<?> updateVoucher(@PathVariable Long voucherId, @Valid @RequestBody CreateVoucherRequest req) {
         try {
@@ -218,6 +239,7 @@ public class AdminPromotionController {
         }
     }
 
+    // POST /api/admin/promotions/vouchers/{voucherId}/replace — Thực hiện thay mã bằng voucher mới trong cùng transaction.
     @PostMapping("/vouchers/{voucherId}/replace")
     public ResponseEntity<?> replaceVoucher(@PathVariable Long voucherId, @Valid @RequestBody CreateVoucherRequest req) {
         try {
@@ -229,6 +251,7 @@ public class AdminPromotionController {
         }
     }
 
+    // GET /api/admin/promotions/vouchers/{voucherId}/orders — Trả những đơn có liên kết với voucher đang xem.
     @GetMapping("/vouchers/{voucherId}/orders")
     public ResponseEntity<?> voucherOrders(@PathVariable Long voucherId) {
         try {
@@ -238,6 +261,7 @@ public class AdminPromotionController {
         }
     }
 
+    // PUT /api/admin/promotions/vouchers/{voucherId}/status — Áp dụng điều kiện chuyển trạng thái cho voucher.
     @PutMapping("/vouchers/{voucherId}/status")
     public ResponseEntity<?> updateVoucherStatus(
             @PathVariable Long voucherId,
@@ -261,12 +285,13 @@ public class AdminPromotionController {
         }
     }
 
+    // DELETE /api/admin/promotions/vouchers/{voucherId} — Chọn cách xóa phù hợp với lịch sử và các tham chiếu tới voucher.
     @DeleteMapping("/vouchers/{voucherId}")
     public ResponseEntity<?> deleteVoucher(@PathVariable Long voucherId) {
         try {
             boolean archived = adminPromotionService.deleteVoucher(voucherId);
             return ResponseEntity.ok(Map.of("archived", archived, "message", archived
-                    ? "Đã lưu trữ voucher; lịch sử đơn hàng được giữ nguyên"
+                    ? "Đã vô hiệu hóa voucher; lịch sử đơn hàng được giữ nguyên"
                     : "Đã xóa vĩnh viễn voucher chưa từng sử dụng"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));

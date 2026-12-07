@@ -1,3 +1,4 @@
+/* Trình bày các chỉ số, danh sách đơn và cảnh báo tồn kho của trang tổng quan. */
 .admin-dashboard-view .dashboard-muted { color: var(--admin-text-muted); font-size: 12px; line-height: 1.6; }
 .admin-dashboard-view .admin-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .admin-dashboard-view .dashboard-metric { text-align: left; font: inherit; cursor: pointer; }

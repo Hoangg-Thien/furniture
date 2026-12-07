@@ -33,6 +33,7 @@ import furniture.repository.AdminProductRepository;
 import furniture.service.AdminProductService;
 import furniture.service.FileStorageService;
 
+// Kiểm tra quy tắc cập nhật sản phẩm và thao tác ảnh.
 @ExtendWith(MockitoExtension.class)
 class AdminProductServiceTest {
 

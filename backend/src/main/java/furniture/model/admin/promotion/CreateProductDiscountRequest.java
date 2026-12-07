@@ -7,6 +7,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 
+// Sản phẩm và mức giảm gửi khi cấu hình ưu đãi theo mặt hàng.
 public record CreateProductDiscountRequest(
         @NotNull(message = "Vui lòng chọn sản phẩm áp dụng giảm giá")
         Long productId,

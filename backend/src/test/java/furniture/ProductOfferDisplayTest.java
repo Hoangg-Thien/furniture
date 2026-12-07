@@ -8,6 +8,7 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import furniture.repository.ProductRepository;
 
+// Kiểm tra dữ liệu ưu đãi sản phẩm cung cấp cho cửa hàng.
 class ProductOfferDisplayTest {
     @Test
     void catalogShowsBestCurrentProductOfferWithoutReplacingTheBasePrice() {

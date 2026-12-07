@@ -22,6 +22,7 @@ import furniture.model.admin.statistics.TopProductDto;
 import furniture.model.admin.statistics.VoucherReportDto;
 import furniture.repository.AdminStatisticsRepository;
 
+// Chuẩn bị dữ liệu báo cáo theo kỳ và dựng tệp Excel bán hàng.
 @Service
 public class AdminStatisticsService {
 
@@ -31,33 +32,40 @@ public class AdminStatisticsService {
         this.statisticsRepository = statisticsRepository;
     }
 
+    // Kiểm tra khoảng ngày trước khi lấy các chỉ số tổng quan.
     public DashboardOverviewDto getOverview(LocalDate fromDate, LocalDate toDate) {
         validateDateRange(fromDate, toDate);
         return statisticsRepository.getOverview(fromDate, toDate);
     }
 
+    // Lấy dữ liệu theo ngày để vẽ xu hướng doanh thu.
     public List<DailyRevenuePointDto> getDailyRevenueTrend(LocalDate fromDate, LocalDate toDate) {
         validateDateRange(fromDate, toDate);
         return statisticsRepository.getDailyRevenueTrend(fromDate, toDate);
     }
 
+    // Đọc số liệu theo danh mục để dựng biểu đồ tỷ trọng.
     public List<CategoryRevenueDto> getCategoryRevenueShare(LocalDate fromDate, LocalDate toDate) {
         validateDateRange(fromDate, toDate);
         return statisticsRepository.getCategoryRevenueShare(fromDate, toDate);
     }
 
+    // Lấy danh sách sản phẩm bán chạy theo giới hạn truy vấn.
     public List<TopProductDto> getTopSellingProducts(int limit) {
         return statisticsRepository.getTopSellingProducts(limit);
     }
 
+    // Lấy danh sách sản phẩm tồn để hiển thị trong báo cáo.
     public List<DeadStockProductDto> getDeadStockProducts(int limit) {
         return statisticsRepository.getDeadStockProducts(limit);
     }
 
+    // Lấy số liệu sử dụng voucher cho tab khuyến mãi.
     public List<VoucherReportDto> getVoucherEfficiency() {
         return statisticsRepository.getVoucherEfficiency();
     }
 
+    // Dựng tệp XLSX từ dữ liệu bán hàng đã truy vấn theo khoảng ngày.
     public byte[] exportSalesExcel(LocalDate fromDate, LocalDate toDate) {
         validateDateRange(fromDate, toDate);
         List<Map<String, Object>> records = statisticsRepository.getSalesExportRecords(fromDate, toDate);
@@ -244,6 +252,7 @@ public class AdminStatisticsService {
         return baos.toByteArray();
     }
 
+    // Chặn khoảng thời gian không hợp lệ trước khi đọc số liệu.
     private void validateDateRange(LocalDate fromDate, LocalDate toDate) {
         LocalDate start = fromDate != null ? fromDate : LocalDate.now().minusDays(29);
         LocalDate end = toDate != null ? toDate : LocalDate.now();
@@ -252,6 +261,7 @@ public class AdminStatisticsService {
         }
     }
 
+    // Thoát ký tự XML trong ô dữ liệu của file Excel.
     private String escapeXml(String text) {
         if (text == null) return "";
         return text.replace("&", "&amp;")

@@ -1,6 +1,7 @@
 import React from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 
+// Hiện hộp xác nhận dùng chung cho các thao tác thay đổi dữ liệu.
 export default function AdminConfirmModal({
   isOpen,
   title = 'Xác nhận hành động',

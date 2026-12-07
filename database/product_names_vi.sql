@@ -1,3 +1,4 @@
+-- Cập nhật tên sản phẩm dùng để hiển thị tiếng Việt.
 -- Correct only names for the original products; abort if any ID or expected name differs.
 BEGIN;
 DO $$

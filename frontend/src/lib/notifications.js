@@ -17,17 +17,63 @@ export function getOrderNotifications(orders, dismissedIds = new Set()) {
   })
 }
 
+// Khôi phục mã thông báo đã đọc theo khóa của khu vực hiện tại.
 export function loadReadNotificationIds(key) {
   try {
-    const ids = JSON.parse(localStorage.getItem(key) || '[]')
+    const ids = JSON.parse(sessionStorage.getItem(key) || '[]')
     return new Set(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [])
   } catch {
     return new Set()
   }
 }
 
+// Lưu trạng thái đã đọc để dùng khi mở lại chuông.
 export function saveReadNotificationIds(key, ids) {
   try {
-    localStorage.setItem(key, JSON.stringify([...ids]))
+    sessionStorage.setItem(key, JSON.stringify([...ids]))
   } catch { /* Unavailable storage must not prevent reading notifications. */ }
+}
+
+// Dọn bộ nhớ thông báo tương ứng khi thay đổi phiên.
+export function clearNotificationState(role) {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(`funi_notifications_${role}_`)) sessionStorage.removeItem(key)
+    }
+  } catch { /* Nothing can be read when storage is unavailable. */ }
+}
+
+// Chuẩn hóa thời điểm từ UTC ISO (hoạt động) hoặc LocalDateTime giờ Việt Nam (đơn hàng).
+export function parseNotificationTimestamp(value) {
+  if (typeof value !== 'string') return null
+  const raw = value.trim()
+  if (!raw) return null
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)
+    ? raw
+    : /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(raw)
+      ? `${raw.replace(' ', 'T')}+07:00`
+      : raw
+  const ms = Date.parse(normalized)
+  return Number.isFinite(ms) ? ms : null
+}
+
+export function formatNotificationTime(value) {
+  const ms = parseNotificationTimestamp(value)
+  return ms === null ? '' : new Date(ms).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+}
+
+// Đưa sự kiện mới nhất (đơn hàng, hoạt động nhân viên) lên đầu; cảnh báo tồn kho xếp sau.
+export function sortAdminNotifications(items) {
+  return [...items].sort((a, b) => {
+    const aStock = a.kind === 'stock'
+    const bStock = b.kind === 'stock'
+    if (aStock !== bStock) return aStock ? 1 : -1
+    if (aStock && bStock) return (a.stockQty ?? 0) - (b.stockQty ?? 0) || (b.sortId ?? 0) - (a.sortId ?? 0)
+    if (a.timestamp !== b.timestamp) {
+      if (a.timestamp == null) return 1
+      if (b.timestamp == null) return -1
+      return b.timestamp - a.timestamp
+    }
+    return (b.sortId ?? 0) - (a.sortId ?? 0)
+  })
 }

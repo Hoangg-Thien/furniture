@@ -1,3 +1,4 @@
+// Kiểm tra tìm kiếm quản trị qua nhiều nguồn API.
 import { mockAdminSession } from './admin-auth.mjs'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +14,7 @@ try {
   const errors = []
   const requests = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.addInitScript(() => localStorage.setItem('furniture_admin_user', JSON.stringify({ id: 1, role: 'ADMIN', accessToken: 'qa-mock-token', apiBaseUrl: 'http://localhost:8080', username: 'search-test' })))
+  await page.addInitScript(() => sessionStorage.setItem('furniture_admin_user', JSON.stringify({ id: 1, role: 'ADMIN', accessToken: 'qa-mock-token', apiBaseUrl: 'http://localhost:8080', username: 'search-test' })))
   await page.route('https://**', route => route.fulfill({ contentType: 'text/css', body: '' }))
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url())

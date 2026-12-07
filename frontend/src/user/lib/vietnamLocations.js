@@ -1012,8 +1012,10 @@ export function getAllProvinces() {
   return Array.from(new Set(names))
 }
 
+// Tách địa chỉ đã lưu để khôi phục các ô địa chỉ trong form.
 export function splitSavedAddress(address = '') {
   const parts = String(address || '').split(',').map((part) => part.trim()).filter(Boolean)
+  // Lấy phần cuối địa chỉ khi đối chiếu từng cấp địa phương.
   const takeLast = (options) => {
     const value = options.find((option) => option.toLowerCase() === parts.at(-1)?.toLowerCase())
     if (value) parts.pop()

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import furniture.model.CustomerTier;
 import furniture.model.ValidateVoucherRequest;
 import furniture.model.admin.promotion.VoucherCheckRequest;
 
@@ -22,6 +23,7 @@ import furniture.model.admin.promotion.VoucherDto;
 import furniture.repository.AdminProductRepository;
 import furniture.repository.AdminPromotionRepository;
 
+// Quản lý chương trình, cấu hình ưu đãi và vòng đời voucher.
 @Service
 public class AdminPromotionService {
 
@@ -35,10 +37,12 @@ public class AdminPromotionService {
         this.voucherService = voucherService;
     }
 
+    // Lấy các chương trình theo bộ lọc tên và trạng thái.
     public List<ProgramResponse> getAllPrograms(String search, String status) {
         return promotionRepository.findAllPrograms(search, status);
     }
 
+    // Tra một chương trình và báo lỗi nếu không tìm thấy.
     public ProgramResponse getProgramById(Long id) {
         ProgramResponse program = promotionRepository.findById(id);
         if (program == null) {
@@ -47,6 +51,7 @@ public class AdminPromotionService {
         return program;
     }
 
+    // Ghép chương trình với các mức giảm và voucher để mở màn chi tiết.
     public ProgramDetailResponse getProgramDetail(Long id) {
         ProgramResponse program = getProgramById(id);
         List<ProductDiscountDto> productDiscounts = promotionRepository.findProductDiscountsByProgramId(id);
@@ -55,6 +60,7 @@ public class AdminPromotionService {
         return new ProgramDetailResponse(program, productDiscounts, orderDiscounts, vouchers);
     }
 
+    // Kiểm tra tên, thời gian và trạng thái trước khi tạo chương trình.
     @Transactional
     public ProgramResponse createProgram(CreateProgramRequest req) {
         validateProgramRequest(req, null);
@@ -63,6 +69,7 @@ public class AdminPromotionService {
         return promotionRepository.findById(id);
     }
 
+    // Kiểm tra cấu hình mới và giữ đúng bản ghi chương trình đang sửa.
     @Transactional
     public ProgramResponse updateProgram(Long id, CreateProgramRequest req) {
         if (!promotionRepository.existsById(id)) {
@@ -75,6 +82,7 @@ public class AdminPromotionService {
         return promotionRepository.findById(id);
     }
 
+    // Đổi trạng thái chương trình trong tập giá trị được hỗ trợ.
     @Transactional
     public void updateProgramStatus(Long id, String status) {
         if (!promotionRepository.existsById(id)) {
@@ -87,18 +95,20 @@ public class AdminPromotionService {
         promotionRepository.updateProgramStatus(id, validStatus);
     }
 
+    // Kiểm tra các dữ liệu liên quan trước khi xóa chương trình.
     @Transactional
     public void deleteProgram(Long id) {
         if (!promotionRepository.existsById(id)) {
             throw new IllegalArgumentException("Không tìm thấy chiến dịch khuyến mãi với ID: " + id);
         }
 
-        Long usedCount = promotionRepository.countUsedVouchersByProgramId(id);
-        if (usedCount != null && usedCount > 0) {
-            throw new IllegalStateException("Không thể xóa chương trình khuyến mãi đã có " + usedCount + " voucher được khách áp dụng trong đơn hàng. Vui lòng chuyển trạng thái sang INACTIVE!");
+        try {
+            if (promotionRepository.deleteProgram(id) != 1) {
+                throw new IllegalStateException("Chiến dịch có voucher đã sử dụng hoặc đã thay đổi. Vui lòng tải lại danh sách.");
+            }
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new IllegalStateException("Chiến dịch có dữ liệu liên kết nên không thể xóa. Bạn có thể tạm ngưng chiến dịch.");
         }
-
-        promotionRepository.deleteProgram(id);
     }
 
     // -------------------------------------------------------------------------
@@ -135,6 +145,7 @@ public class AdminPromotionService {
                 .orElseThrow(() -> new IllegalStateException("Không thể lấy dữ liệu giảm giá vừa tạo"));
     }
 
+    // Gỡ cấu hình giảm riêng theo sản phẩm.
     @Transactional
     public void deleteProductDiscount(Long discountId) {
         promotionRepository.deleteProductDiscount(discountId);
@@ -167,6 +178,7 @@ public class AdminPromotionService {
                 .orElseThrow(() -> new IllegalStateException("Không thể lấy dữ liệu chiết khấu vừa tạo"));
     }
 
+    // Gỡ cấu hình giảm theo giá trị đơn.
     @Transactional
     public void deleteOrderDiscount(Long discountId) {
         promotionRepository.deleteOrderDiscount(discountId);
@@ -179,13 +191,14 @@ public class AdminPromotionService {
         return promotionRepository.findAllVouchers(search, status);
     }
 
+    // Chuẩn bị dữ liệu giả định rồi mô phỏng kiểm tra mã cho màn quản trị.
     public Map<String, Object> checkVoucher(Long voucherId, VoucherCheckRequest req) {
         if (req == null || req.items() == null || req.items().isEmpty() || (req.customerId() != null && req.customerId() <= 0)) {
             throw new IllegalArgumentException("Vui lòng cung cấp sản phẩm và mã khách hàng hợp lệ");
         }
         VoucherDto voucher = promotionRepository.findVoucherById(voucherId);
         if (voucher == null) throw new IllegalArgumentException("Không tìm thấy voucher");
-        if (voucher.archived()) throw new IllegalStateException("Voucher đã lưu trữ, không thể kiểm tra thử");
+        if (voucher.archived()) throw new IllegalStateException("Voucher đã vô hiệu hóa, không thể kiểm tra thử");
         var result = new java.util.LinkedHashMap<String, Object>(voucherService.simulateVoucher(
                 new ValidateVoucherRequest(voucher.code(), null, req.items()), req.customerId()));
         var warnings = new java.util.ArrayList<String>();
@@ -200,12 +213,13 @@ public class AdminPromotionService {
         return result;
     }
 
+    // Kiểm tra kiểu và ràng buộc mã trước khi ghi voucher mới.
     @Transactional
     public VoucherDto createVoucher(Long programId, CreateVoucherRequest req) {
         ProgramResponse program = getProgramById(programId);
 
-        if (!"VIP".equals(req.voucherType()) || req.productId() != null) {
-            throw new IllegalArgumentException("Mã voucher mới chỉ dành cho VIP. Giảm theo đơn hàng hoặc sản phẩm được quản lý ở nhóm ưu đãi tự động.");
+        if (!List.of("ORDER", "VIP").contains(req.voucherType()) || req.productId() != null) {
+            throw new IllegalArgumentException("Chỉ phát hành mã mới theo hóa đơn hoặc hạng thành viên. Ưu đãi sản phẩm được thiết lập theo từng sản phẩm.");
         }
         validateVoucherRequest(program, req, null);
 
@@ -213,8 +227,34 @@ public class AdminPromotionService {
         return promotionRepository.findVoucherById(voucherId);
     }
 
+    // Tạo các mẫu voucher theo giá trị đơn cho chương trình đã chọn.
+    @Transactional
+    public int createOrderVoucherExamples(Long programId) {
+        promotionRepository.lockProgram(programId);
+        ProgramResponse program = getProgramById(programId);
+        List<CreateVoucherRequest> examples = List.of(
+                orderVoucherExample(programId, 3, 5, 200_000),
+                orderVoucherExample(programId, 7, 10, 700_000),
+                orderVoucherExample(programId, 15, 15, 1_500_000));
+        int created = 0;
+        for (CreateVoucherRequest request : examples) {
+            if (promotionRepository.existsVoucherCode(request.code())) continue;
+            promotionRepository.insertVoucher(programId, request, program.startDate(), program.endDate());
+            created++;
+        }
+        return created;
+    }
+
+    // Dựng dữ liệu một voucher mẫu từ ngưỡng tiền, phần trăm và mức giảm tối đa.
+    private CreateVoucherRequest orderVoucherExample(Long programId, int minimumMillions, int percent, int maximum) {
+        return new CreateVoucherRequest("HD-" + programId + "-" + minimumMillions + "TR",
+                BigDecimal.valueOf(percent), BigDecimal.valueOf(minimumMillions * 1_000_000L),
+                BigDecimal.valueOf(maximum), 50, null, null, "INACTIVE", "ORDER", null);
+    }
+
+    // Kiểm tra mã, số lượt và cấu hình bắt buộc theo từng kiểu voucher.
     private void validateVoucherRequest(ProgramResponse program, CreateVoucherRequest req, VoucherDto existing) {
-        if (!List.of("SILVER", "GOLD", "VIP_DIAMOND").contains(req.customerTier())) {
+        if (!CustomerTier.isVoucherTier(req.customerTier())) {
             throw new IllegalArgumentException("Hạng khách hàng không hợp lệ");
         }
         if (req.status() != null && !List.of("ACTIVE", "INACTIVE").contains(req.status().trim().toUpperCase())) {
@@ -228,8 +268,13 @@ public class AdminPromotionService {
         }
         String cleanCode = req.code().trim().toUpperCase();
         if (cleanCode.length() > 50) throw new IllegalArgumentException("Mã voucher không được quá 50 ký tự");
-        if ((existing == null || !cleanCode.equalsIgnoreCase(existing.code())) && promotionRepository.existsVoucherCode(cleanCode)) {
-            throw new IllegalArgumentException("Mã voucher '" + cleanCode + "' đã tồn tại trong hệ thống!");
+        if (existing == null || !cleanCode.equalsIgnoreCase(existing.code())) {
+            if (CustomerTier.isDefaultVoucherCode(cleanCode)) {
+                throw new IllegalArgumentException("Mã voucher '" + cleanCode + "' là mã thành viên mặc định. Hãy nhập mã khác.");
+            }
+            if (promotionRepository.existsVoucherCode(cleanCode)) {
+                throw new IllegalArgumentException("Mã voucher '" + cleanCode + "' đã tồn tại trong hệ thống!");
+            }
         }
 
         if (req.discountPercent() == null || req.discountPercent().compareTo(BigDecimal.ZERO) <= 0 || req.discountPercent().compareTo(new BigDecimal("100")) > 0) {
@@ -256,30 +301,40 @@ public class AdminPromotionService {
 
     }
 
+    // Khóa bản ghi và kiểm tra điều kiện chỉnh sửa trước khi ghi thay đổi.
     private VoucherDto requireEditableVoucher(Long id) {
         promotionRepository.lockVoucher(id);
         VoucherDto voucher = promotionRepository.findVoucherById(id);
         if (voucher == null) throw new IllegalArgumentException("Không tìm thấy voucher");
-        if (voucher.archived()) throw new IllegalStateException("Voucher đã lưu trữ, không thể chỉnh sửa hoặc kích hoạt lại");
+        if (voucher.archived()) throw new IllegalStateException("Voucher đã vô hiệu hóa, không thể chỉnh sửa hoặc kích hoạt lại");
         return voucher;
     }
 
+    // Cập nhật cấu hình của voucher còn đủ điều kiện chỉnh sửa.
     @Transactional
     public VoucherDto updateVoucher(Long id, CreateVoucherRequest req) {
         VoucherDto voucher = requireEditableVoucher(id);
         if (!"INACTIVE".equals(voucher.status())) {
             throw new IllegalStateException("Hãy tạm ngưng voucher trước khi chỉnh sửa");
         }
+        if (Boolean.TRUE.equals(voucher.isExpired())) {
+            throw new IllegalStateException("Voucher đã hết hạn; hãy tạo mã mới thay thế.");
+        }
         if (voucher.usedQuantity() > 0 || promotionRepository.countOrdersUsingVoucher(id) > 0) {
             throw new IllegalStateException("Voucher đã có lịch sử sử dụng. Hãy tạo mã mới thay thế, giữ nguyên điều kiện mã cũ.");
         }
         ProgramResponse program = getProgramById(voucher.promotionProgramId());
         validateVoucherRequest(program, req, voucher);
+        if (CustomerTier.isDefaultVoucherCode(voucher.code())
+                && (!voucher.code().equalsIgnoreCase(req.code().trim()) || !req.customerTier().equals(voucher.customerTier()))) {
+            throw new IllegalArgumentException("Không thể đổi mã hoặc hạng của voucher thành viên mặc định.");
+        }
         promotionRepository.updateVoucher(id, req, req.startDate() == null ? voucher.startDate() : req.startDate(),
                 req.endDate() == null ? voucher.endDate() : req.endDate());
         return promotionRepository.findVoucherById(id);
     }
 
+    // Thực hiện thay mã bằng voucher mới trong cùng transaction.
     @Transactional
     public VoucherDto replaceVoucher(Long id, CreateVoucherRequest req) {
         VoucherDto old = requireEditableVoucher(id);
@@ -291,21 +346,31 @@ public class AdminPromotionService {
         return promotionRepository.findVoucherById(newId);
     }
 
+    // Tra các đơn đã gắn với voucher để đối chiếu lịch sử.
     public List<Map<String, Object>> getVoucherOrders(Long id) {
         if (promotionRepository.findVoucherById(id) == null) throw new IllegalArgumentException("Không tìm thấy voucher");
         return promotionRepository.findVoucherOrders(id);
     }
 
+    // Áp dụng điều kiện chuyển trạng thái cho voucher.
     @Transactional
     public void updateVoucherStatus(Long voucherId, String status) {
-        requireEditableVoucher(voucherId);
+        VoucherDto voucher = requireEditableVoucher(voucherId);
         String validStatus = status != null ? status.trim().toUpperCase() : "";
         if (!List.of("ACTIVE", "INACTIVE").contains(validStatus)) {
             throw new IllegalArgumentException("Trạng thái voucher không hợp lệ: " + status);
         }
+        if ("ACTIVE".equals(validStatus) && Boolean.TRUE.equals(voucher.isExpired())) {
+            throw new IllegalStateException("Voucher đã hết hạn, không thể kích hoạt lại");
+        }
+        if ("ACTIVE".equals(validStatus) && voucher.quantity() != null && voucher.usedQuantity() != null
+                && voucher.usedQuantity() >= voucher.quantity()) {
+            throw new IllegalStateException("Voucher đã hết lượt dùng, không thể kích hoạt lại");
+        }
         promotionRepository.updateVoucherStatus(voucherId, validStatus);
     }
 
+    // Chọn cách xóa phù hợp với lịch sử và các tham chiếu tới voucher.
     @Transactional
     public boolean deleteVoucher(Long voucherId) {
         promotionRepository.lockVoucher(voucherId);
@@ -313,7 +378,6 @@ public class AdminPromotionService {
         if (voucher == null) {
             throw new IllegalArgumentException("Không tìm thấy voucher với ID: " + voucherId);
         }
-
         if (voucher.usedQuantity() > 0 || promotionRepository.countOrdersUsingVoucher(voucherId) > 0) {
             promotionRepository.deleteVoucher(voucherId);
             return true;
@@ -328,6 +392,7 @@ public class AdminPromotionService {
         return false;
     }
 
+    // Kiểm tra khoảng thời gian, tên và các trường bắt buộc của chương trình.
     private void validateProgramRequest(CreateProgramRequest req, Long excludeId) {
         if (req.name() == null || req.name().trim().isEmpty()) {
             throw new IllegalArgumentException("Tên chiến dịch khuyến mãi không được để trống");

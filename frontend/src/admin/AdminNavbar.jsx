@@ -13,9 +13,16 @@ import {
   XCircle
 } from 'lucide-react'
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
-import { loadReadNotificationIds, saveReadNotificationIds } from '../lib/notifications.js'
+import {
+  formatNotificationTime,
+  loadReadNotificationIds,
+  parseNotificationTimestamp,
+  saveReadNotificationIds,
+  sortAdminNotifications
+} from '../lib/notifications.js'
 import { canAccessModule, adminRoleLabel } from '../lib/adminPermissions'
 
+// Hiển thị thông báo, tìm kiếm và các thao tác phiên ở đầu trang quản trị.
 export default function AdminNavbar({
   currentUser,
   onLogout,
@@ -24,7 +31,7 @@ export default function AdminNavbar({
   onToggleMobileSidebar,
   onNavigateModule
 }) {
-  const username = currentUser?.username || 'Admin'
+  const username = currentUser?.username || 'Quản trị viên'
   const fullName = currentUser?.fullName?.trim()
   const role = currentUser?.role || 'ADMIN'
   const canReadOrders = canAccessModule(currentUser, 'orders')
@@ -43,6 +50,7 @@ export default function AdminNavbar({
     readNotificationIds.current = loadReadNotificationIds(storageKey)
     const controller = new AbortController()
     let fetching = false
+    // Đọc các nguồn đơn, tồn và hoạt động staff có trong quyền hiện tại để dựng chuông.
     const load = async () => {
       if (fetching) return
       fetching = true
@@ -65,28 +73,33 @@ export default function AdminNavbar({
           const next = await response.json()
           stockProducts.push(...(next.content || []))
         }
-        const items = [
+        const items = sortAdminNotifications([
           ...stockProducts.filter(product => Number.isFinite(product.quantity) && product.quantity < 5).map(product => ({
-            id: `stock-${product.id}-${product.quantity}`, title: product.quantity === 0 ? 'Sản phẩm đã hết hàng' : 'Sản phẩm sắp hết hàng', desc: `${product.name} · Còn ${product.quantity} sản phẩm`,
+            id: `stock-${product.id}-${product.quantity}`, kind: 'stock', stockQty: product.quantity, sortId: product.id,
+            title: product.quantity === 0 ? 'Sản phẩm đã hết hàng' : 'Sản phẩm sắp hết hàng', desc: `${product.name} · Còn ${product.quantity} sản phẩm`,
             time: 'Bấm để kiểm tra thông tin tồn kho', icon: AlertTriangle, color: '#92400e', bg: '#fff4df', module: 'products', recordId: product.id
           })),
           ...(role === 'ADMIN' ? activities : []).map(activity => ({
-            id: `activity-${activity.id}`, title: activity.title, desc: `Nhân viên ${activity.actorUsername}`,
-            time: new Date(activity.createdAt).toLocaleString('vi-VN'), icon: UserRound, color: '#376757', bg: '#edf3ef',
+            id: `activity-${activity.id}`, kind: 'event', timestamp: parseNotificationTimestamp(activity.createdAt), sortId: activity.id,
+            title: activity.title, desc: `Nhân viên ${activity.actorUsername}`,
+            time: formatNotificationTime(activity.createdAt), icon: UserRound, color: '#376757', bg: '#edf3ef',
             module: activity.module, recordId: ['products', 'orders'].includes(activity.module) ? activity.recordId : null
           })),
           ...(orders.content || []).map(order => ({
-            id: `order-${order.id}`, title: `Đơn hàng #${order.id} chờ xác nhận`,
+            id: `order-${order.id}`, kind: 'event', timestamp: parseNotificationTimestamp(order.orderDate), sortId: order.id,
+            title: `Đơn hàng #${order.id} chờ xác nhận`,
             desc: `${order.customerName || 'Khách hàng'} · ${new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(order.totalAmount || 0)}`,
-            time: order.orderDate ? new Date(order.orderDate).toLocaleDateString('vi-VN') : '',
+            time: formatNotificationTime(order.orderDate),
             icon: ShoppingCart, color: '#376757', bg: '#edf3ef', module: 'orders', recordId: order.id
           })),
           ...(cancelledOrders.content || []).map(order => ({
-            id: `cancelled-order-${order.id}`, title: `Đơn hàng #${order.id} đã được hủy`,
+            id: `cancelled-order-${order.id}`, kind: 'event', timestamp: parseNotificationTimestamp(order.orderDate), sortId: order.id,
+            title: `Đơn hàng #${order.id} đã được hủy`,
             desc: `${order.customerName || 'Khách hàng'} · Bấm để xem chi tiết đơn đã hủy`,
+            time: formatNotificationTime(order.orderDate),
             icon: XCircle, color: '#b42318', bg: '#fef3f2', module: 'orders', recordId: order.id
           }))
-        ]
+        ])
         if (!controller.signal.aborted) setNotifications(items.map(item => ({ ...item, unread: !readNotificationIds.current.has(item.id) })))
       } catch {
         if (!controller.signal.aborted) setNotificationsError(true)
@@ -105,11 +118,13 @@ export default function AdminNavbar({
   // Đóng dropdown khi click ra ngoài
   useEffect(() => {
     if (!showNotifications) return
+    // Đóng menu đang mở khi bấm ra vùng ngoài thanh điều hướng.
     const handleClickOutside = (e) => {
       if (notifRef.current && !notifRef.current.contains(e.target)) {
         setShowNotifications(false)
       }
     }
+    // Đóng menu qua bàn phím và trả tiêu điểm khi cần.
     const handleEscape = (event) => {
       if (event.key === 'Escape') {
         setShowNotifications(false)
@@ -126,12 +141,14 @@ export default function AdminNavbar({
 
   const unreadCount = notifications.filter((n) => n.unread).length
 
+  // Đánh dấu các thông báo hiện có đã đọc.
   const handleMarkAllRead = () => {
     notifications.forEach(item => readNotificationIds.current.add(item.id))
     saveReadNotificationIds(storageKey, readNotificationIds.current)
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
   }
 
+  // Đánh dấu thông báo rồi mở module và bản ghi tương ứng.
   const handleNotificationClick = (item) => {
     readNotificationIds.current.add(item.id)
     saveReadNotificationIds(storageKey, readNotificationIds.current)
@@ -154,7 +171,7 @@ export default function AdminNavbar({
           type="button"
           className="admin-hamburger-btn"
           onClick={onToggleMobileSidebar}
-          aria-label="Mở Menu điều hướng"
+          aria-label="Mở danh mục điều hướng"
         >
           <Menu size={20} />
         </button>

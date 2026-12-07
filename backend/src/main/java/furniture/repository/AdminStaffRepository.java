@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import furniture.model.admin.PageResponse;
 import furniture.model.admin.staff.StaffSummaryDto;
 
+// SQL hồ sơ nhân viên và trạng thái của tài khoản liên kết.
 @Repository
 public class AdminStaffRepository {
 
@@ -25,6 +26,7 @@ public class AdminStaffRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Lấy ID được DB sinh sau câu INSERT qua KeyHolder.
     private Long extractId(KeyHolder keyHolder) {
         Map<String, Object> keys = keyHolder.getKeys();
         if (keys != null) {
@@ -42,6 +44,7 @@ public class AdminStaffRepository {
         }
     }
 
+    // Kiểm tra tên đăng nhập đã tồn tại trong bảng users.
     public boolean existsByUsername(String username) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.users WHERE LOWER(username) = LOWER(?)",
@@ -50,6 +53,7 @@ public class AdminStaffRepository {
         return count != null && count > 0;
     }
 
+    // Kiểm tra địa chỉ email đã có trong hồ sơ nhân viên.
     public boolean existsByEmail(String email) {
         if (email == null || email.trim().isEmpty()) return false;
         Integer count = jdbcTemplate.queryForObject(
@@ -59,6 +63,7 @@ public class AdminStaffRepository {
         return count != null && count > 0;
     }
 
+    // Đếm email trùng ngoài hồ sơ đang sửa.
     public int countByEmailExcludingStaffId(String email, Long staffId) {
         if (email == null || email.trim().isEmpty()) return 0;
         Integer count = jdbcTemplate.queryForObject(
@@ -69,6 +74,7 @@ public class AdminStaffRepository {
         return count != null ? count : 0;
     }
 
+    // Lấy hồ sơ nhân viên theo staff ID.
     public Optional<Map<String, Object>> findById(Long staffId) {
         String sql = """
                 SELECT s.id, s.user_id, u.username, s.full_name, s.phone, s.email, s.address,
@@ -90,6 +96,7 @@ public class AdminStaffRepository {
         return Optional.of(rows.get(0));
     }
 
+    // Tra hồ sơ nhân viên từ ID của tài khoản.
     public Optional<Map<String, Object>> findByUserId(Long userId) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT id, user_id, full_name, email, phone, address FROM public.staff WHERE user_id = ?",
@@ -100,6 +107,7 @@ public class AdminStaffRepository {
         return Optional.of(rows.get(0));
     }
 
+    // Lọc hồ sơ nhân viên theo từ khóa và trạng thái rồi phân trang.
     public PageResponse<StaffSummaryDto> searchStaff(String keyword, Boolean isActive, int page, int size) {
         String baseCte = """
                 WITH staff_stats AS (
@@ -179,6 +187,7 @@ public class AdminStaffRepository {
         return new PageResponse<>(content, page, size, totalElements, totalPages, isFirst, isLast);
     }
 
+    // Lưu hồ sơ với loại nhân viên và mã tài khoản liên kết.
     public Long insertStaff(Long userId, String fullName, String email, String phone, String address, String staffType) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
@@ -197,6 +206,7 @@ public class AdminStaffRepository {
         return extractId(keyHolder);
     }
 
+    // Ghi thông tin liên hệ và loại công việc của nhân viên.
     public int updateStaff(Long staffId, String fullName, String email, String phone, String address, String staffType) {
         return jdbcTemplate.update(
                 "UPDATE public.staff SET full_name = ?, email = ?, phone = ?, address = ?, staff_type = COALESCE(?, staff_type) WHERE id = ?",
@@ -208,6 +218,7 @@ public class AdminStaffRepository {
                 staffId);
     }
 
+    // Đổi cờ hoạt động của tài khoản ứng với nhân viên.
     public int updateStaffUserActive(Long userId, boolean isActive) {
         return jdbcTemplate.update("UPDATE public.users SET is_active = ? WHERE id = ?", isActive, userId);
     }

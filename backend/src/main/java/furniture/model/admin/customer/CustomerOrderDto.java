@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
+// Dữ liệu một đơn trong trang chi tiết hồ sơ khách.
 public record CustomerOrderDto(
     Long id,
     String orderDate,
