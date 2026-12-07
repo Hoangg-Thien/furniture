@@ -20,6 +20,7 @@ import {
   EyeOff,
   Image as ImageIcon,
   Upload,
+  FileSpreadsheet,
   Star,
   Link,
   ChevronLeft,
@@ -29,6 +30,7 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { canManageProducts, canEditProductContent } from '../lib/adminPermissions'
 import ProductAuditDialog from './ProductAuditDialog'
+import ProductImportModal from './ProductImportModal'
 import { productImageUrl, validateProductImage } from '../lib/productImages'
 
 // Quản lý danh sách, tồn, thông tin sản phẩm và ảnh theo quyền của người dùng.
@@ -54,6 +56,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
 
   // Modals
   const [showProductModal, setShowProductModal] = useState(false)
+  const [showImportModal, setShowImportModal] = useState(false)
   const [editingProduct, setEditingProduct] = useState(null) // null = create, obj = edit
   const [productForm, setProductForm] = useState({
     name: '',
@@ -526,6 +529,15 @@ export default function AdminProductManagement({ currentUser, notificationTarget
           </button>
           {manageProducts && <button
             type="button"
+            className="admin-btn admin-btn-outline"
+            onClick={() => setShowImportModal(true)}
+            title="Nhập hàng loạt sản phẩm từ file Excel"
+          >
+            <FileSpreadsheet size={16} />
+            <span>Nhập Excel</span>
+          </button>}
+          {manageProducts && <button
+            type="button"
             className="admin-btn admin-btn-accent"
             onClick={openCreateModal}
           >
@@ -863,7 +875,8 @@ export default function AdminProductManagement({ currentUser, notificationTarget
                 </tr>
               ) : (
                 products.map((p) => {
-                  const isLow = p.quantity !== undefined && p.quantity < 5
+                  const isOutOfStock = p.quantity !== undefined && p.quantity <= 0
+                  const isLow = !isOutOfStock && p.quantity !== undefined && p.quantity < 5
                   const isActive = p.isActive !== false
 
                   return (
@@ -926,11 +939,10 @@ export default function AdminProductManagement({ currentUser, notificationTarget
 
                       {/* Stock Quantity */}
                       <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                        {isLow ? (
-                          <span className="stock-pill low" title={p.quantity === 0 ? 'Sản phẩm đã hết hàng' : 'Cảnh báo: Sản phẩm sắp hết hàng!'}>
-                            <AlertTriangle size={12} />
-                            <span>{p.quantity} ({p.quantity === 0 ? 'Đã hết' : 'Sắp hết'})</span>
-                          </span>
+                        {isOutOfStock ? (
+                          <span className="stock-pill out" title="Hết hàng: Tồn kho bằng 0, cần nhập hàng!"><AlertCircle size={12} /><span>0 (Hết hàng)</span></span>
+                        ) : isLow ? (
+                          <span className="stock-pill low" title="Cảnh báo: Sản phẩm sắp hết hàng!"><AlertTriangle size={12} /><span>{p.quantity} (Sắp hết)</span></span>
                         ) : (
                           <span className="stock-pill normal">
                             <span>{p.quantity} {formatProductUnit(p.unit || 'chiếc')}</span>
@@ -1449,6 +1461,21 @@ export default function AdminProductManagement({ currentUser, notificationTarget
             </div>
           </div>
         </div>
+      )}
+      {showImportModal && (
+        <ProductImportModal
+          categories={categories}
+          onClose={() => setShowImportModal(false)}
+          onImported={(result) => {
+            setShowImportModal(false)
+            setPage(0)
+            fetchProducts(0)
+            const msg = result.skippedCount > 0
+              ? `Đã nhập ${result.importedCount} sản phẩm từ Excel (bỏ qua ${result.skippedCount} dòng lỗi).`
+              : `Đã nhập thành công ${result.importedCount} sản phẩm từ file Excel!`
+            showToast(msg)
+          }}
+        />
       )}
       {auditProduct && <ProductAuditDialog key={auditProduct.id} product={auditProduct} onClose={() => setAuditProduct(null)} />}
     </div>

@@ -21,6 +21,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import furniture.model.admin.PageResponse;
 import furniture.model.admin.AdminIdentity;
+import furniture.model.admin.product.ImportProductsRequest;
+import furniture.model.admin.product.ImportProductsResponse;
 import furniture.model.admin.product.ProductDetailDto;
 import furniture.model.admin.product.ProductImageDto;
 import furniture.model.admin.product.ProductSummaryDto;
@@ -84,6 +86,25 @@ public class AdminProductController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Lỗi khi tạo sản phẩm: " + e.getMessage()));
+        }
+    }
+
+    // POST /api/admin/products/import — Nhập hàng loạt sản phẩm từ dữ liệu file Excel.
+    @PostMapping("/import")
+    public ResponseEntity<?> importProducts(
+            @RequestBody ImportProductsRequest req,
+            @RequestAttribute(AdminIdentity.ATTRIBUTE) AdminIdentity identity) {
+        try {
+            ImportProductsResponse result = adminProductService.importProducts(req, identity.userId());
+            if (result.importedCount() == 0 && !result.errors().isEmpty()) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(result);
+            }
+            return ResponseEntity.status(HttpStatus.CREATED).body(result);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Lỗi khi nhập danh sách sản phẩm: " + e.getMessage()));
         }
     }
 

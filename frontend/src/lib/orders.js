@@ -25,6 +25,7 @@ export async function createOrder({
   discountAmount = 0,
   preferProductDiscounts = false,
   items,
+  paymentMethod = 'COD',
 }) {
   const apiBaseUrl = getApiBaseUrl()
   try {
@@ -48,6 +49,7 @@ export async function createOrder({
         discountAmount,
         ...(preferProductDiscounts ? { preferProductDiscounts: true } : {}),
         items,
+        paymentMethod,
       }),
     })
 

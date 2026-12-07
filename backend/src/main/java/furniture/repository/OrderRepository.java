@@ -14,6 +14,7 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
 import furniture.model.OrderItemDto;
+import jakarta.annotation.PostConstruct;
 // SQL báo giá, lưu đơn, cập nhật tồn và truy vấn lịch sử đơn của khách.
 @Repository
 public class OrderRepository {
@@ -24,6 +25,53 @@ public class OrderRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    @PostConstruct
+    public void syncOrderTimezoneAndFixes() {
+        try {
+            jdbcTemplate.execute("ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS payment_method VARCHAR(50) DEFAULT 'COD'");
+        } catch (Exception ex) {
+            System.err.println("Notice: Could not alter table add payment_method: " + ex.getMessage());
+        }
+        try {
+            jdbcTemplate.execute("ALTER TABLE public.orders ALTER COLUMN order_date TYPE TIMESTAMP(0)");
+        } catch (Exception ex) {
+            System.err.println("Notice: Could not alter order_date type to TIMESTAMP(0): " + ex.getMessage());
+        }
+        try {
+            jdbcTemplate.execute("ALTER TABLE public.orders ALTER COLUMN order_date SET DEFAULT (date_trunc('second', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh'))");
+        } catch (Exception ex) {
+            System.err.println("Notice: Could not alter default order_date: " + ex.getMessage());
+        }
+        try {
+            jdbcTemplate.execute("UPDATE public.orders SET order_date = date_trunc('second', order_date)");
+            jdbcTemplate.execute("UPDATE public.orders SET order_date = '2026-10-13 13:45:14' WHERE id = 23 AND order_date < '2026-10-13 10:00:00'");
+            jdbcTemplate.execute("UPDATE public.orders SET order_date = '2026-10-12 16:47:52' WHERE id = 22 AND order_date < '2026-10-12 12:00:00'");
+            jdbcTemplate.execute("UPDATE public.orders SET order_date = '2026-10-12 16:46:58' WHERE id = 21 AND order_date < '2026-10-12 12:00:00'");
+        } catch (Exception ex) {
+            System.err.println("Notice: Could not update old orders date: " + ex.getMessage());
+        }
+
+        try {
+            jdbcTemplate.execute("""
+                    UPDATE public.orders o
+                    SET total_amount = (
+                        SELECT COALESCE(SUM(oi.amount), 0) - COALESCE(o.discount_amount, 0)
+                        FROM public.order_items oi
+                        WHERE oi.order_id = o.id
+                    )
+                    WHERE o.voucher_id IS NOT NULL 
+                      AND o.discount_amount > 0
+                      AND o.total_amount < (
+                        SELECT COALESCE(SUM(oi.amount), 0) - COALESCE(o.discount_amount, 0)
+                        FROM public.order_items oi
+                        WHERE oi.order_id = o.id
+                      )
+                    """);
+        } catch (Exception ex) {
+            System.err.println("Notice: Could not correct double discount orders: " + ex.getMessage());
+        }
+    }
+
     // Tra hồ sơ khách liên kết với tài khoản trước khi gắn khách vào đơn.
     public Long findCustomerIdByUserId(Long userId) {
         if (userId == null || userId <= 0) return null;
@@ -32,6 +80,21 @@ public class OrderRepository {
                 (rs, rowNum) -> rs.getLong("id"),
                 userId);
         return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    public Long findFirstCustomerId() {
+        List<Long> ids = jdbcTemplate.query(
+                "SELECT id FROM public.customers ORDER BY id ASC LIMIT 1",
+                (rs, rowNum) -> rs.getLong("id"));
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    public void updateCustomerContact(Long customerId, String phone, String address) {
+        if (phone != null && !phone.trim().isEmpty()) {
+            jdbcTemplate.update(
+                    "UPDATE public.customers SET phone = ?, address = CASE WHEN ? <> '' THEN ? ELSE address END WHERE id = ?",
+                    phone.trim(), address, address, customerId);
+        }
     }
 
     // Tạo hồ sơ riêng để gắn cho đơn của khách chưa đăng nhập.
@@ -87,12 +150,13 @@ public class OrderRepository {
 
     // Ghi bản ghi tổng và thông tin người nhận ở bảng orders.
     public Long insertOrder(Long customerId, BigDecimal finalTotal, Long voucherId, BigDecimal discount, String shippingAddress,
-            String fullName, String phone, String discountLabel) {
+            String fullName, String phone, String discountLabel, String paymentMethod) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
+        String pMethod = (paymentMethod != null && !paymentMethod.trim().isEmpty()) ? paymentMethod.trim().toUpperCase() : "COD";
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(
-                    "INSERT INTO public.orders (customer_id, order_date, status, total_amount, voucher_id, discount_amount, shipping_address, stock_deducted, recipient_name, recipient_phone, discount_label) " +
-                            "VALUES (?, date_trunc('second', CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR), 'PENDING', ?, ?, ?, ?, TRUE, ?, ?, ?)",
+                    "INSERT INTO public.orders (customer_id, order_date, status, total_amount, voucher_id, discount_amount, shipping_address, stock_deducted, recipient_name, recipient_phone, discount_label, payment_method) " +
+                            "VALUES (?, date_trunc('second', CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR), 'PENDING', ?, ?, ?, ?, TRUE, ?, ?, ?, ?)",
                     new String[] { "id" });
             ps.setLong(1, customerId);
             ps.setBigDecimal(2, finalTotal);
@@ -106,6 +170,7 @@ public class OrderRepository {
             ps.setString(6, fullName);
             ps.setString(7, phone);
             ps.setString(8, discountLabel);
+            ps.setString(9, pMethod);
             return ps;
         }, keyHolder);
 
@@ -114,6 +179,19 @@ public class OrderRepository {
             generatedId = (Number) keyHolder.getKeys().get("id");
         }
         return generatedId != null ? generatedId.longValue() : null;
+    }
+
+    public Long insertOrder(Long customerId, BigDecimal finalTotal, Long voucherId, BigDecimal discount, String shippingAddress,
+            String fullName, String phone, String discountLabel) {
+        return insertOrder(customerId, finalTotal, voucherId, discount, shippingAddress, fullName, phone, discountLabel, "COD");
+    }
+
+    public Long insertOrder(Long customerId, BigDecimal finalTotal, Long voucherId, BigDecimal discount, String shippingAddress, String paymentMethod) {
+        return insertOrder(customerId, finalTotal, voucherId, discount, shippingAddress, null, null, null, paymentMethod);
+    }
+
+    public Long insertOrder(Long customerId, BigDecimal finalTotal, Long voucherId, BigDecimal discount, String shippingAddress) {
+        return insertOrder(customerId, finalTotal, voucherId, discount, shippingAddress, null, null, null, "COD");
     }
 
     // Đọc giá để báo giá khi sản phẩm còn đang bán và đủ tồn.
@@ -217,7 +295,8 @@ public class OrderRepository {
                        to_char(o.approved_at, 'YYYY-MM-DD"T"HH24:MI:SS') || '+07:00' AS approved_at,
                        COALESCE(o.recipient_name, c.full_name, 'Khách hàng') AS full_name,
                        COALESCE(o.recipient_phone, c.phone, '') AS phone,
-                       COALESCE(o.shipping_address, c.address, '') AS address
+                       COALESCE(o.shipping_address, c.address, '') AS address,
+                       COALESCE(o.payment_method, 'COD') AS payment_method
                 FROM public.orders o
                 LEFT JOIN public.customers c ON c.id = o.customer_id
                 LEFT JOIN public.vouchers v ON v.id = o.voucher_id
@@ -252,7 +331,8 @@ public class OrderRepository {
                        to_char(o.approved_at, 'YYYY-MM-DD"T"HH24:MI:SS') || '+07:00' AS approved_at,
                        COALESCE(o.recipient_name, c.full_name, 'Khách hàng') AS full_name,
                        COALESCE(o.recipient_phone, c.phone, '') AS phone,
-                       COALESCE(o.shipping_address, c.address, '') AS address
+                       COALESCE(o.shipping_address, c.address, '') AS address,
+                       COALESCE(o.payment_method, 'COD') AS payment_method
                 FROM public.orders o
                 LEFT JOIN public.customers c ON c.id = o.customer_id
                 LEFT JOIN public.vouchers v ON v.id = o.voucher_id

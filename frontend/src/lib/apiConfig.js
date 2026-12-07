@@ -93,7 +93,9 @@ if (typeof window !== 'undefined' && window.fetch) {
         let user
         try { user = JSON.parse(sessionStorage.getItem(customerRequest ? 'furniture_customer_user' : 'furniture_admin_user') || 'null') } catch {}
         init = { ...init, cache: 'no-store' }
-        if (user?.accessToken && user.apiBaseUrl === getApiBaseUrl()) {
+        const targetBackend = getApiBaseUrl()
+        const userBackend = user?.apiBaseUrl ? user.apiBaseUrl.trim().replace(/\/+$/, '') : null
+        if (user?.accessToken && (!userBackend || userBackend === targetBackend)) {
           const headers = new Headers(init?.headers || (typeof resource === 'object' && resource?.headers) || {})
           if (!headers.has('Authorization')) headers.set('Authorization', `Bearer ${user.accessToken}`)
           init = { ...init, headers }

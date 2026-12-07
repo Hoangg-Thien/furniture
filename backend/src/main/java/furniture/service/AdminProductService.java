@@ -1,14 +1,25 @@
 package furniture.service;
 
 import java.math.BigDecimal;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import furniture.model.admin.PageResponse;
+import furniture.model.admin.category.CategoryResponse;
+import furniture.model.admin.product.ImportProductRowRequest;
+import furniture.model.admin.product.ImportProductsRequest;
+import furniture.model.admin.product.ImportProductsResponse;
+import furniture.model.admin.product.ImportProductsResponse.ImportRowError;
 import furniture.model.admin.product.ProductDetailDto;
 import furniture.model.admin.product.ProductImageDto;
 import furniture.model.admin.product.ProductSummaryDto;
@@ -62,6 +73,11 @@ public class AdminProductService {
             throw new IllegalArgumentException("Loại nội thất (Category ID: " + req.categoryId() + ") không tồn tại trong hệ thống");
         }
 
+        Long productId = persistNewProduct(req, actorUserId);
+        return getProductDetail(productId);
+    }
+
+    private Long persistNewProduct(SaveProductRequest req, Long actorUserId) {
         Long productId = adminProductRepository.insertProduct(req);
 
         // Nếu có truyền imageUrl ngay khi tạo, lưu luôn vào product_images làm ảnh chính
@@ -70,7 +86,162 @@ public class AdminProductService {
         }
 
         audit.record(productId, actorUserId, Map.of());
-        return getProductDetail(productId);
+        return productId;
+    }
+
+    // Kiểm tra và nhập hàng loạt sản phẩm từ dữ liệu đọc từ file Excel.
+    @Transactional
+    public ImportProductsResponse importProducts(ImportProductsRequest req, Long actorUserId) {
+        if (req == null || req.rows() == null || req.rows().isEmpty()) {
+            throw new IllegalArgumentException("Danh sách sản phẩm nhập từ Excel đang trống");
+        }
+        if (req.rows().size() > 500) {
+            throw new IllegalArgumentException("Chỉ hỗ trợ nhập tối đa 500 sản phẩm mỗi lần");
+        }
+
+        List<CategoryResponse> categories = adminCategoryRepository.findAllWithProductCount(null, null);
+        Map<Long, CategoryResponse> categoryById = new HashMap<>();
+        Map<String, CategoryResponse> categoryByName = new HashMap<>();
+        for (CategoryResponse category : categories) {
+            if (category.id() != null) {
+                categoryById.put(category.id(), category);
+            }
+            if (category.name() != null && !category.name().trim().isEmpty()) {
+                categoryByName.putIfAbsent(normalizeLookupKey(category.name()), category);
+            }
+        }
+
+        List<ImportRowError> errors = new ArrayList<>();
+        List<ValidatedImportItem> validItems = new ArrayList<>();
+        Set<String> seenSkus = new HashSet<>();
+
+        for (int index = 0; index < req.rows().size(); index++) {
+            ImportProductRowRequest row = req.rows().get(index);
+            int rowNumber = (row != null && row.rowNumber() != null && row.rowNumber() > 0)
+                    ? row.rowNumber()
+                    : index + 2;
+            String productName = (row != null && row.name() != null) ? row.name().trim() : "";
+
+            try {
+                SaveProductRequest validatedReq = validateAndBuildImportRequest(
+                        row, categoryById, categoryByName, seenSkus
+                );
+                validItems.add(new ValidatedImportItem(validatedReq, row));
+            } catch (IllegalArgumentException ex) {
+                errors.add(new ImportRowError(rowNumber, productName, ex.getMessage()));
+            }
+        }
+
+        int totalRows = req.rows().size();
+        if ((!errors.isEmpty() && !req.skipInvalid()) || validItems.isEmpty()) {
+            return new ImportProductsResponse(totalRows, 0, errors.size(), errors, List.of());
+        }
+
+        List<ProductDetailDto> importedProducts = new ArrayList<>();
+        for (ValidatedImportItem item : validItems) {
+            Long productId = persistNewProduct(item.productRequest(), actorUserId);
+            adminProductRepository.insertProductDetails(productId, item.rawRow());
+            importedProducts.add(getProductDetail(productId));
+        }
+
+        return new ImportProductsResponse(
+                totalRows,
+                importedProducts.size(),
+                errors.size(),
+                errors,
+                importedProducts
+        );
+    }
+
+    private SaveProductRequest validateAndBuildImportRequest(
+            ImportProductRowRequest row,
+            Map<Long, CategoryResponse> categoryById,
+            Map<String, CategoryResponse> categoryByName,
+            Set<String> seenSkus) {
+        if (row == null) {
+            throw new IllegalArgumentException("Dòng dữ liệu trống hoặc không hợp lệ");
+        }
+        String name = row.name() != null ? row.name().trim() : "";
+        if (name.isEmpty()) {
+            throw new IllegalArgumentException("Tên sản phẩm không được để trống");
+        }
+        if (name.length() > 200) {
+            throw new IllegalArgumentException("Tên sản phẩm không được vượt quá 200 ký tự");
+        }
+
+        Long resolvedCategoryId = resolveCategoryId(row, categoryById, categoryByName);
+        String unit = (row.unit() != null && !row.unit().trim().isEmpty()) ? row.unit().trim() : "Cái";
+        if (unit.length() > 50) {
+            throw new IllegalArgumentException("Đơn vị tính không được vượt quá 50 ký tự");
+        }
+
+        SaveProductRequest saveReq = new SaveProductRequest(
+                name,
+                resolvedCategoryId,
+                unit,
+                row.sellingPrice(),
+                row.quantity(),
+                row.description(),
+                row.imageUrl(),
+                row.isActive()
+        );
+        validateProductRequest(saveReq);
+
+        if (row.weightKg() != null && row.weightKg().compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Khối lượng không được âm");
+        }
+        if (row.warrantyMonths() != null && row.warrantyMonths() < 0) {
+            throw new IllegalArgumentException("Thời gian bảo hành không được âm");
+        }
+        if (row.sku() != null && !row.sku().trim().isEmpty()) {
+            String sku = row.sku().trim();
+            if (sku.length() > 50) {
+                throw new IllegalArgumentException("Mã SKU không được vượt quá 50 ký tự");
+            }
+            String skuKey = sku.toLowerCase(Locale.ROOT);
+            if (!seenSkus.add(skuKey)) {
+                throw new IllegalArgumentException("Mã SKU '" + sku + "' bị trùng lặp trong file Excel");
+            }
+            if (adminProductRepository.existsSku(sku)) {
+                throw new IllegalArgumentException("Mã SKU '" + sku + "' đã tồn tại trong hệ thống");
+            }
+        }
+
+        return saveReq;
+    }
+
+    private Long resolveCategoryId(
+            ImportProductRowRequest row,
+            Map<Long, CategoryResponse> categoryById,
+            Map<String, CategoryResponse> categoryByName) {
+        if (row.categoryId() != null) {
+            if (categoryById.containsKey(row.categoryId())) {
+                return row.categoryId();
+            }
+            throw new IllegalArgumentException("Loại nội thất (Category ID: " + row.categoryId() + ") không tồn tại trong hệ thống");
+        }
+        if (row.categoryName() != null && !row.categoryName().trim().isEmpty()) {
+            CategoryResponse matched = categoryByName.get(normalizeLookupKey(row.categoryName()));
+            if (matched != null) {
+                return matched.id();
+            }
+            throw new IllegalArgumentException("Không tìm thấy danh mục '" + row.categoryName().trim() + "' trong hệ thống");
+        }
+        throw new IllegalArgumentException("Vui lòng cung cấp danh mục hoặc mã danh mục cho sản phẩm");
+    }
+
+    private static String normalizeLookupKey(String input) {
+        if (input == null) return "";
+        return Normalizer.normalize(input.trim().replace("&", " va "), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'd')
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", " ")
+                .trim();
+    }
+
+    private record ValidatedImportItem(SaveProductRequest productRequest, ImportProductRowRequest rawRow) {
     }
 
     // Ghi thay đổi sản phẩm và lưu chênh lệch so với bản trước khi sửa.

@@ -94,6 +94,7 @@ CREATE TABLE "orders" (
   "total_amount" NUMERIC(15,2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
   "voucher_id" BIGINT,
   "discount_amount" NUMERIC(15,2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+  "payment_method" VARCHAR(50) NOT NULL DEFAULT 'COD',
   CONSTRAINT ck_orders_status CHECK (status IN ('PENDING','CONFIRMED','COMPLETED','CANCELLED')),
   CONSTRAINT ck_orders_staff CHECK (status IN ('PENDING','CANCELLED') OR staff_id IS NOT NULL)
 );
@@ -784,6 +785,12 @@ INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (54, 2, 1, 9800000, 9800000);
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (55, 25, '2026-11-05 13:38:42', 'PENDING', 14000000, 0);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (55, 1, 1, 14500000, 14500000);
+INSERT INTO users (id, username, password_hash, role) VALUES (40, 'thienle123', 'e2f6a965a45b6508077f828ad74e2a600f6bdc75af97d1464cf4b8b5589cbf53', 'CUSTOMER');
+INSERT INTO customers (id, user_id, full_name, email, phone, address) VALUES (26, 40, 'Le Viet Hoang Thien', 'thienle123@gmail.com', '0906787890', '36, duong36, khu lang son');
+INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (56, 26, '2026-11-06 13:15:10', 'PENDING', 12600000, 0);
+INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (56, 1, 1, 14500000, 14500000);
+INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (56, 3, 1, 4200000, 4200000);
+INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (56, 4, 1, 6500000, 6500000);
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (57, 21, '2026-11-09 19:52:28', 'PENDING', 118000000, 0);
 INSERT INTO order_items (order_id, product_id, quantity, unit_price, amount) VALUES (57, 20, 20, 5900000, 118000000);
 INSERT INTO orders (id, customer_id, order_date, status, total_amount, discount_amount) VALUES (58, 21, '2026-11-09 20:02:37', 'PENDING', 70800000, 0);

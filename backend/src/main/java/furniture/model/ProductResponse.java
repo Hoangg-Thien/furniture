@@ -15,5 +15,7 @@ public record ProductResponse(
         BigDecimal discountedPrice,
         long soldQuantity,
         boolean bestSeller) {
+    public ProductResponse(Long id, String name, String description, String category, BigDecimal price, String imageUrl, Integer quantity) {
+        this(id, name, description, category, price, imageUrl, quantity, null, null, 0L, false);
+    }
 }
-

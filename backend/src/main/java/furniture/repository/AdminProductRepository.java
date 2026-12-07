@@ -16,6 +16,7 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
 import furniture.model.admin.PageResponse;
+import furniture.model.admin.product.ImportProductRowRequest;
 import furniture.model.admin.product.ProductDetailDto;
 import furniture.model.admin.product.ProductImageDto;
 import furniture.model.admin.product.ProductSummaryDto;
@@ -54,6 +55,29 @@ public class AdminProductRepository {
             log.info("Bảo đảm bảng public.product_images đã sẵn sàng");
         } catch (Exception ex) {
             log.warn("Lưu ý khi kiểm tra bảng product_images: {}", ex.getMessage());
+        }
+        try {
+            jdbcTemplate.execute("""
+                    CREATE TABLE IF NOT EXISTS public.product_details (
+                        id BIGSERIAL PRIMARY KEY,
+                        product_id BIGINT UNIQUE NOT NULL,
+                        sku VARCHAR(50) UNIQUE NOT NULL,
+                        brand VARCHAR(100),
+                        origin VARCHAR(100),
+                        material TEXT,
+                        dimensions VARCHAR(150),
+                        weight_kg NUMERIC(8,2),
+                        color VARCHAR(100),
+                        warranty_months INTEGER NOT NULL DEFAULT 12,
+                        care_instructions TEXT,
+                        detailed_description TEXT,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        CONSTRAINT fk_product_details_product FOREIGN KEY (product_id)
+                            REFERENCES public.products (id) ON DELETE CASCADE
+                    );
+                    """);
+        } catch (Exception ex) {
+            log.warn("Lưu ý khi kiểm tra bảng product_details: {}", ex.getMessage());
         }
     }
 
@@ -233,6 +257,61 @@ public class AdminProductRepository {
         }, keyHolder);
 
         return extractId(keyHolder);
+    }
+
+    // Kiểm tra mã SKU đã tồn tại trong bảng chi tiết sản phẩm chưa.
+    public boolean existsSku(String sku) {
+        if (sku == null || sku.trim().isEmpty()) return false;
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.product_details WHERE LOWER(sku) = LOWER(?)",
+                Integer.class,
+                sku.trim()
+        );
+        return count != null && count > 0;
+    }
+
+    // Lưu thông số kỹ thuật bổ sung khi dữ liệu nhập có ít nhất một trường chi tiết.
+    public void insertProductDetails(Long productId, ImportProductRowRequest row) {
+        if (productId == null || row == null || !hasProductDetails(row)) return;
+        String sku = (row.sku() != null && !row.sku().trim().isEmpty())
+                ? row.sku().trim()
+                : "SP-" + productId;
+        int warrantyMonths = row.warrantyMonths() != null ? row.warrantyMonths() : 12;
+        jdbcTemplate.update("""
+                INSERT INTO public.product_details (
+                    product_id, sku, brand, origin, material, dimensions,
+                    weight_kg, color, warranty_months, care_instructions, detailed_description
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                productId,
+                sku,
+                trimOrNull(row.brand()),
+                trimOrNull(row.origin()),
+                trimOrNull(row.material()),
+                trimOrNull(row.dimensions()),
+                row.weightKg(),
+                trimOrNull(row.color()),
+                warrantyMonths,
+                trimOrNull(row.careInstructions()),
+                trimOrNull(row.detailedDescription())
+        );
+    }
+
+    private static boolean hasProductDetails(ImportProductRowRequest row) {
+        return !isBlank(row.sku()) || !isBlank(row.brand()) || !isBlank(row.origin())
+                || !isBlank(row.material()) || !isBlank(row.dimensions()) || row.weightKg() != null
+                || !isBlank(row.color()) || row.warrantyMonths() != null
+                || !isBlank(row.careInstructions()) || !isBlank(row.detailedDescription());
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    private static String trimOrNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     // Lưu nhóm trường nội dung do nghiệp vụ cho phép chỉnh riêng.

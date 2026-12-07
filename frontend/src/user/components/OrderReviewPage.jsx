@@ -1,4 +1,3 @@
-import { VIP_TIER_LABELS } from '../../lib/vouchers'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { productImageUrl } from '../../lib/productImages'
 import {
@@ -28,25 +27,48 @@ import {
   Tag,
   Sparkles,
   UserCheck,
+  Landmark,
+  QrCode,
+  Download,
   RefreshCw,
+  Ticket,
 } from 'lucide-react'
 import { createOrder, previewOrder, fetchOrderById, getOrderUrl } from '../../lib/orders'
 import CancelOrderDialog from './CancelOrderDialog'
 import OrderShippingInfo from './OrderShippingInfo'
-import { validateVoucherApi, fetchActiveVouchers } from '../../lib/vouchers'
+import { VIP_TIER_LABELS, validateVoucherApi, fetchActiveVouchers } from '../../lib/vouchers'
 import { FREE_SHIP_THRESHOLD, estimateShippingFee, voucherDiscount, suggestedVoucher as findSuggestedVoucher } from '../lib/checkout'
 import { CART_TIMEOUT_MS } from '../lib/cart'
 import { getAllProvinces, getDistricts, getWards, splitSavedAddress } from '../lib/vietnamLocations'
+import VoucherPickerModal, { calculateVoucherDiscount } from './VoucherPickerModal'
 
 // Định dạng tiền theo kiểu hiển thị tiếng Việt.
 const formatPrice = (price) => `${new Intl.NumberFormat('vi-VN').format(price)}₫`
 
-// Chỉ hỗ trợ COD
-const PAYMENT_METHOD = {
-  id: 'cod',
-  label: 'Thanh toán khi nhận hàng (COD)',
-  desc: 'Trả tiền mặt trực tiếp cho shipper khi nhận được hàng. Không cần thanh toán trước.',
+export const BANKING_CONFIG = {
+  bankId: 'MB',
+  bankName: 'MB Bank (Ngân hàng TMCP Quân Đội)',
+  accountNo: '0988686868',
+  accountName: 'CTY NOI THAT FUNISTORE',
+  template: 'compact2',
 }
+
+export const PAYMENT_METHODS = [
+  {
+    id: 'cod',
+    label: 'Thanh toán khi nhận hàng (COD)',
+    badge: 'Tiền mặt',
+    desc: 'Trả tiền mặt trực tiếp cho nhân viên giao hàng sau khi nhận và kiểm tra kiện hàng.',
+  },
+  {
+    id: 'banking',
+    label: 'Chuyển khoản ngân hàng (VietQR / Banking)',
+    badge: 'Quét mã QR',
+    desc: 'Quét mã VietQR bằng app ngân hàng bất kỳ (MB, Vietcombank, Techcombank, MoMo...). Nhanh chóng & an toàn.',
+  },
+]
+
+const PAYMENT_METHOD = PAYMENT_METHODS[0]
 
 // Hiện các bước giao hàng, xác nhận và kết quả của checkout.
 function StepIndicator({ step }) {
@@ -95,11 +117,13 @@ function OrderSummary({
   quoteError,
   onRetryQuote,
 }) {
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [voucherPopupOpen, setVoucherPopupOpen] = useState(false)
   const voucherDialog = useRef(null)
   useEffect(() => {
     if (!voucherPopupOpen) return
     const dialog = voucherDialog.current
+    if (!dialog) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     dialog.showModal()
@@ -108,28 +132,75 @@ function OrderSummary({
       document.body.style.overflow = previousOverflow
     }
   }, [voucherPopupOpen])
-  const discount = Number(quote?.discountAmount || 0)
+
+  const discount = Number(quote?.discountAmount ?? appliedVoucher?.discountAmount ?? 0)
   const productDiscountAmount = Number(quote?.automaticDiscountAmount || 0)
-  const voucherDiscountAmount = Number(quote?.voucherDiscountAmount ?? (quote?.voucherId ? Math.max(0, discount - productDiscountAmount) : 0))
+  const voucherDiscountAmount = Number(quote?.voucherDiscountAmount ?? (quote?.voucherId ? Math.max(0, discount - productDiscountAmount) : (appliedVoucher?.discountAmount ?? 0)))
   const rawSubtotal = Number(quote?.subtotal ?? subtotal)
   const subtotalAfterProductDiscount = Math.max(0, rawSubtotal - productDiscountAmount)
   const shippingBase = isCustomer ? rawSubtotal - discount : rawSubtotal
   const voucherBase = rawSubtotal
   const shippingFee = quote ? Number(quote.shippingFee) : estimateShippingFee(rawSubtotal, customerTier)
-  const total = quote ? Number(quote.totalAmount) : subtotalAfterProductDiscount - voucherDiscountAmount + shippingFee
+  const total = quote ? Number(quote.totalAmount) : Math.max(0, subtotalAfterProductDiscount - voucherDiscountAmount + shippingFee)
 
-  const suggestedVoucher = useMemo(() => appliedVoucher || !quote || voucherBase <= 0 ? null : findSuggestedVoucher(availableVouchers, voucherBase),
-    [appliedVoucher, availableVouchers, quote, voucherBase])
+  // Phân tích và tìm voucher tối ưu nhất
+  const optimalAnalysis = useMemo(() => {
+    if (!Array.isArray(availableVouchers) || availableVouchers.length === 0 || rawSubtotal <= 0) {
+      return { bestEligible: null, nextEligible: null, eligibleCount: 0 }
+    }
+
+    const evaluated = availableVouchers.map((v) => {
+      const choice = voucherChoices?.[v.id]
+      const minAmt = Number(v.minimum_amount || 0)
+      const isEligible = choice ? Boolean(choice.quote) : rawSubtotal >= minAmt
+      const savings = isEligible
+        ? Number(choice?.quote?.voucherDiscountAmount ?? calculateVoucherDiscount(v, rawSubtotal))
+        : 0
+      const missing = isEligible ? 0 : Math.max(0, minAmt - rawSubtotal)
+      return { ...v, isEligible, savings, missing }
+    })
+
+    const eligible = evaluated
+      .filter((v) => v.isEligible && v.savings > 0)
+      .sort((a, b) => b.savings - a.savings)
+
+    const ineligible = evaluated
+      .filter((v) => !v.isEligible && v.missing > 0)
+      .sort((a, b) => a.missing - b.missing)
+
+    return {
+      bestEligible: eligible[0] || null,
+      nextEligible: ineligible[0] || null,
+      eligibleCount: eligible.length,
+    }
+  }, [availableVouchers, voucherChoices, rawSubtotal])
+
+  const { bestEligible, nextEligible } = optimalAnalysis
+
+  const isAppliedBest = useMemo(() => {
+    if (!appliedVoucher || !bestEligible) return false
+    return (
+      appliedVoucher.code === bestEligible.code ||
+      voucherDiscountAmount >= Number(bestEligible.savings || 0)
+    )
+  }, [appliedVoucher, bestEligible, voucherDiscountAmount])
+
+  const hasBetterVoucher = useMemo(() => {
+    if (!appliedVoucher || !bestEligible || appliedVoucher.code === bestEligible.code) return false
+    return Number(bestEligible.savings || 0) > voucherDiscountAmount
+  }, [appliedVoucher, bestEligible, voucherDiscountAmount])
 
   const eligibleVouchers = useMemo(() => {
+    if (!voucherChoices) return availableVouchers.filter(v => Number(v.minimum_amount || 0) <= subtotal)
     return availableVouchers.filter(v => voucherChoices[v.id]?.quote)
       .sort((a, b) => voucherChoices[a.id].quote.totalAmount - voucherChoices[b.id].quote.totalAmount)
-  }, [availableVouchers, voucherChoices])
+  }, [availableVouchers, voucherChoices, subtotal])
 
   const ineligibleVouchers = useMemo(() => {
+    if (!voucherChoices) return availableVouchers.filter(v => Number(v.minimum_amount || 0) > subtotal)
     return availableVouchers.filter(v => voucherChoices[v.id]?.error)
-  }, [availableVouchers, voucherChoices])
-  const bestVoucher = eligibleVouchers[0]
+  }, [availableVouchers, voucherChoices, subtotal])
+  const bestVoucher = eligibleVouchers[0] || bestEligible
 
   return (
     <aside className="order-summary-panel">
@@ -179,9 +250,22 @@ function OrderSummary({
 
       {/* Khung Áp Dụng Voucher Khách Hàng (Tầng 2 - Tự động chọn voucher tốt nhất) */}
       <div className="order-summary-voucher-section">
-        <div className="voucher-section-title">
-          <Tag size={14} />
-          <span>Mã giảm giá FuniStore</span>
+        <div className="voucher-section-title-bar">
+          <div className="voucher-section-title">
+            <Tag size={14} />
+            <span>Mã giảm giá FuniStore</span>
+          </div>
+          {availableVouchers.length > 0 && (
+            <button
+              type="button"
+              className="voucher-browse-all-btn"
+              onClick={() => setPickerOpen(true)}
+              title="Xem danh sách tất cả voucher khả dụng"
+            >
+              <Ticket size={13} />
+              <span>Kho voucher ({availableVouchers.length})</span>
+            </button>
+          )}
         </div>
 
         <div className="voucher-input-action-row">
@@ -194,9 +278,25 @@ function OrderSummary({
             onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
             disabled={voucherLoading || promotionBusy}
           />
-          <button type="button" className="voucher-btn voucher-btn--apply" disabled={voucherLoading || promotionBusy || !voucherInput.trim()} onClick={onApplyVoucher}>
-            {voucherLoading ? 'Kiểm tra...' : 'Áp dụng'}
-          </button>
+          {appliedVoucher ? (
+            <button
+              type="button"
+              className="voucher-btn voucher-btn--remove"
+              disabled={promotionBusy}
+              onClick={onRemoveVoucher}
+            >
+              Hủy
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="voucher-btn voucher-btn--apply"
+              disabled={voucherLoading || promotionBusy || !voucherInput.trim()}
+              onClick={() => onApplyVoucher()}
+            >
+              {voucherLoading ? 'Kiểm tra...' : 'Áp dụng'}
+            </button>
+          )}
         </div>
 
         {voucherError && (
@@ -206,7 +306,7 @@ function OrderSummary({
           </div>
         )}
 
-        {appliedVoucher && quote?.voucherId === appliedVoucher.id && (
+        {appliedVoucher && (
           <div className="voucher-msg-alert success" role="status">
             <CheckCircle2 size={13} />
             <div className="voucher-success-content">
@@ -221,27 +321,112 @@ function OrderSummary({
           </div>
         )}
 
-        {!appliedVoucher && (
-          <p className="voucher-selection-hint">Chưa áp dụng mã giảm giá. Nhấn “Áp dụng” hoặc “Dùng ngay” để chọn mã.</p>
+        {/* Thông báo nếu đã dùng mã tốt nhất */}
+        {appliedVoucher && isAppliedBest && (
+          <div className="voucher-best-confirmed">
+            <Sparkles size={12} className="sparkle-gold" />
+            <span>Bạn đang dùng voucher tiết kiệm nhiều nhất cho đơn này!</span>
+          </div>
         )}
 
-        {!appliedVoucher && suggestedVoucher && Number(suggestedVoucher.minimum_amount || 0) <= voucherBase && (
-          <div className="voucher-suggest-box">
-            <div className="suggest-info">
-              <Sparkles size={13} className="suggest-sparkle" />
-              <span>Gợi ý mã (chưa áp dụng): <strong>{suggestedVoucher.code}</strong> giảm <strong>{formatPrice(voucherDiscount(suggestedVoucher, voucherBase))}</strong> cho đơn hàng.</span>
+        {/* Gợi ý nâng cấp nếu đang dùng mã thấp hơn */}
+        {appliedVoucher && hasBetterVoucher && bestEligible && (
+          <div className="voucher-upgrade-card">
+            <div className="upgrade-content">
+              <Sparkles size={13} className="sparkle-gold" />
+              <span>
+                Mã <strong>{bestEligible.code}</strong> giảm nhiều hơn! Tiết kiệm thêm{' '}
+                <strong className="text-emerald">
+                  +{formatPrice(Math.max(0, Number(bestEligible.savings || 0) - voucherDiscountAmount))}
+                </strong>
+              </span>
             </div>
             <button
               type="button"
-              className="suggest-apply-btn"
-              disabled={voucherLoading || promotionBusy || !quote}
-              onClick={() => onQuickApply(suggestedVoucher)}
+              className="voucher-upgrade-btn"
+              onClick={() => onQuickApply(bestEligible.code)}
             >
-              Dùng ngay
+              Đổi mã
             </button>
           </div>
         )}
+
+        {/* Đề xuất voucher tối ưu nhất khi chưa nhập mã */}
+        {!appliedVoucher && bestEligible && (
+          <div className="voucher-optimal-card">
+            <div className="optimal-header">
+              <span className="optimal-badge">
+                <Sparkles size={11} /> ƯU ĐÃI TỐT NHẤT CHO BẠN
+              </span>
+              <button
+                type="button"
+                className="optimal-see-all-link"
+                onClick={() => setPickerOpen(true)}
+              >
+                Xem tất cả ({availableVouchers.length})
+              </button>
+            </div>
+            <div className="optimal-body">
+              <div className="optimal-ticket-preview">
+                <div className="optimal-code-badge">{bestEligible.code}</div>
+                <div className="optimal-desc">
+                  <span className="optimal-saving-text">
+                    Tiết kiệm <strong>-{formatPrice(bestEligible.savings)}</strong>
+                  </span>
+                  <span className="optimal-condition">
+                    {bestEligible.program_name || `Đơn từ ${formatPrice(bestEligible.minimum_amount)}`}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="optimal-apply-btn"
+                onClick={() => onQuickApply(bestEligible.code)}
+              >
+                Dùng ngay
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!appliedVoucher && !bestEligible && nextEligible && (
+          <div className="voucher-suggest-box">
+            <div className="suggest-info">
+              <AlertCircle size={13} className="suggest-sparkle" />
+              <span>
+                Gợi ý mã <strong>{nextEligible.code}</strong>: Mua thêm{' '}
+                <strong className="text-emerald">{formatPrice(nextEligible.missing)}</strong> để được giảm{' '}
+                {nextEligible.discount_percent
+                  ? `${nextEligible.discount_percent}%${nextEligible.maximum_discount ? ` (Tối đa ${formatPrice(nextEligible.maximum_discount)})` : ''}`
+                  : formatPrice(nextEligible.maximum_discount)}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="suggest-apply-btn-outline"
+              onClick={() => setPickerOpen(true)}
+            >
+              Xem kho
+            </button>
+          </div>
+        )}
+
+        {!appliedVoucher && (
+          <p className="voucher-selection-hint">Chưa áp dụng mã giảm giá. Nhấn “Áp dụng” hoặc “Dùng ngay” để chọn mã.</p>
+        )}
       </div>
+
+      <VoucherPickerModal
+        isOpen={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        vouchers={availableVouchers}
+        subtotal={subtotal}
+        appliedVoucher={appliedVoucher}
+        onApplyVoucher={(code) => {
+          onQuickApply(code)
+          setPickerOpen(false)
+        }}
+      />
 
       <button type="button" className="checkout-voucher-trigger" aria-haspopup="dialog" onClick={() => setVoucherPopupOpen(true)}>
         <Tag size={18} /><span>{appliedVoucher ? 'Đổi mã / Xem tất cả voucher' : 'Xem tất cả voucher'} ({availableVouchers.length})</span><ChevronRight size={18} />
@@ -275,7 +460,7 @@ function OrderSummary({
                           <strong>{voucher.code}</strong>
                           {isBest && <span className="voucher-best-badge">Ưu đãi tốt nhất</span>}
                         </div>
-                        <p>Giảm <strong>{formatPrice(voucherChoices[voucher.id].quote.voucherDiscountAmount)}</strong> cho đơn này</p>
+                        <p>Giảm <strong>{formatPrice(voucherChoices[voucher.id]?.quote?.voucherDiscountAmount || 0)}</strong> cho đơn này</p>
                         <p>Đơn từ {formatPrice(Number(voucher.minimum_amount || 0))}</p>
                       </div>
                       <button
@@ -554,6 +739,23 @@ export default function OrderReviewPage({
   const [copied, setCopied] = useState(false)
   const [pendingCancelOrder, setPendingCancelOrder] = useState(null)
   const [cancelSuccessMsg, setCancelSuccessMsg] = useState('')
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(() => initialOrder?.paymentMethod?.id || 'cod')
+  const [copiedField, setCopiedField] = useState(null)
+  const [hasTransferred, setHasTransferred] = useState(false)
+
+  function handleCopyText(text, fieldName) {
+    if (!text) return
+    try {
+      if (navigator?.clipboard?.writeText) {
+        navigator.clipboard.writeText(String(text))
+      }
+    } catch (err) {
+      console.warn('Clipboard write error:', err)
+    }
+    setCopiedField(fieldName)
+    window.clearTimeout(window.__copyTimer)
+    window.__copyTimer = window.setTimeout(() => setCopiedField(null), 2000)
+  }
 
   // State quản lý Voucher áp dụng cho đơn hàng
   const [appliedVoucher, setAppliedVoucher] = useState(null)
@@ -729,10 +931,12 @@ export default function OrderReviewPage({
     setVoucherError('')
   }
 
-  // Áp dụng nhanh từ gợi ý
+  // Áp dụng nhanh từ gợi ý (hỗ trợ cả mã string lẫn object voucher)
   function handleQuickApply(voucher) {
     if (!voucher) return
-    return handleApplyVoucher(voucher.code)
+    const code = typeof voucher === 'string' ? voucher : voucher.code
+    if (!code) return
+    return handleApplyVoucher(code)
   }
 
   // Đóng màn checkout và cập nhật trạng thái thông qua component cha.
@@ -875,6 +1079,7 @@ export default function OrderReviewPage({
           voucherId: appliedVoucher?.id || null,
           preferProductDiscounts,
           discountAmount: Number(quote.discountAmount),
+          paymentMethod: selectedPaymentMethod === 'banking' ? 'BANK_TRANSFER' : 'COD',
           items: cartItems.map(product => ({
             productId: Number(product.id),
             quantity: cart[product.id],
@@ -951,7 +1156,7 @@ export default function OrderReviewPage({
         district: payload.district,
         city: payload.city,
       },
-      paymentMethod: PAYMENT_METHOD,
+      paymentMethod: chosenPaymentMethodObj,
       orderDate: new Date().toISOString(),
     }
 
@@ -1353,19 +1558,114 @@ export default function OrderReviewPage({
                 {/* Phương thức thanh toán */}
                 <div className="order-success-card info-card">
                   <div className="card-heading-row">
-                    <CreditCard size={18} className="card-heading-icon" />
+                    {paymentMethod?.id === 'banking' || currentOrder?.payment_method === 'BANK_TRANSFER' ? (
+                      <QrCode size={18} className="card-heading-icon text-emerald" />
+                    ) : (
+                      <CreditCard size={18} className="card-heading-icon" />
+                    )}
                     <h3>Phương thức thanh toán</h3>
+                    {paymentMethod?.id === 'banking' || currentOrder?.payment_method === 'BANK_TRANSFER' ? (
+                      <span className="order-banking-status-tag">Chuyển khoản VietQR</span>
+                    ) : (
+                      <span className="order-banking-status-tag cod">Thu tiền COD</span>
+                    )}
                   </div>
 
-                  <div className="payment-method-box">
-                    <div className="payment-method-badge">
-                      <ShieldCheck size={16} />
-                      <strong>Thanh toán khi nhận hàng (COD)</strong>
+                  {paymentMethod?.id === 'banking' || currentOrder?.payment_method === 'BANK_TRANSFER' ? (
+                    <div className="payment-method-box banking-success-box">
+                      <div className="payment-method-badge qr-badge">
+                        <QrCode size={16} />
+                        <strong>Chuyển khoản ngân hàng (VietQR)</strong>
+                      </div>
+                      <p className="payment-method-desc">
+                        Đơn hàng đã được lưu. Nếu chưa thanh toán ở bước trước, bạn vui lòng quét mã VietQR bên dưới để hoàn tất.
+                      </p>
+
+                      {/* Khung QR và thông tin chuyển khoản chính thức */}
+                      {(() => {
+                        const finalMemo = 'FUNI ' + (activeOrderNumber ? activeOrderNumber.replace(/^FUNI-/, '') : 'DONHANG')
+                        const successQrUrl = `https://img.vietqr.io/image/${BANKING_CONFIG.bankId}-${BANKING_CONFIG.accountNo}-${BANKING_CONFIG.template}.png?amount=${activeTotal}&addInfo=${encodeURIComponent(finalMemo)}&accountName=${encodeURIComponent(BANKING_CONFIG.accountName)}`
+
+                        return (
+                          <div className="banking-success-qr-wrap">
+                            <div className="banking-qr-img-box">
+                              <img
+                                src={successQrUrl}
+                                alt="Mã VietQR đơn hàng"
+                                className="banking-qr-img"
+                              />
+                              <span className="banking-qr-sub">Quét bằng ứng dụng ngân hàng</span>
+                            </div>
+                            <div className="banking-success-info-list">
+                              <div className="banking-info-item">
+                                <span className="b-label">Ngân hàng:</span>
+                                <span className="b-val font-semibold">{BANKING_CONFIG.bankName}</span>
+                              </div>
+                              <div className="banking-info-item">
+                                <span className="b-label">Số tài khoản:</span>
+                                <div className="b-val-copy">
+                                  <strong>{BANKING_CONFIG.accountNo}</strong>
+                                  <button type="button" onClick={() => handleCopyText(BANKING_CONFIG.accountNo, 'stk-success')}>
+                                    {copiedField === 'stk-success' ? <Check size={12} color="#059669" /> : <Copy size={12} />}
+                                    <span>{copiedField === 'stk-success' ? 'Đã chép' : 'Chép'}</span>
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="banking-info-item">
+                                <span className="b-label">Chủ tài khoản:</span>
+                                <span className="b-val font-semibold">{BANKING_CONFIG.accountName}</span>
+                              </div>
+                              <div className="banking-info-item">
+                                <span className="b-label">Số tiền:</span>
+                                <div className="b-val-copy">
+                                  <strong className="text-emerald">{formatPrice(activeTotal)}</strong>
+                                  <button type="button" onClick={() => handleCopyText(String(activeTotal), 'amt-success')}>
+                                    {copiedField === 'amt-success' ? <Check size={12} color="#059669" /> : <Copy size={12} />}
+                                    <span>{copiedField === 'amt-success' ? 'Đã chép' : 'Chép'}</span>
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="banking-info-item">
+                                <span className="b-label">Nội dung CK:</span>
+                                <div className="b-val-copy">
+                                  <strong className="text-blue">{finalMemo}</strong>
+                                  <button type="button" onClick={() => handleCopyText(finalMemo, 'memo-success')}>
+                                    {copiedField === 'memo-success' ? <Check size={12} color="#059669" /> : <Copy size={12} />}
+                                    <span>{copiedField === 'memo-success' ? 'Đã chép' : 'Chép'}</span>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })()}
+
+                      {!hasTransferred ? (
+                        <button
+                          type="button"
+                          className="btn-confirm-transferred"
+                          onClick={() => setHasTransferred(true)}
+                        >
+                          <CheckCircle2 size={16} /> Tôi đã chuyển khoản xong
+                        </button>
+                      ) : (
+                        <div className="transferred-notice-badge">
+                          <CheckCircle2 size={16} color="#059669" />
+                          <span>Đã ghi nhận! FuniStore sẽ kiểm tra và xác nhận thanh toán sớm nhất.</span>
+                        </div>
+                      )}
                     </div>
-                    <p className="payment-method-desc">
-                      Bạn thanh toán tiền mặt trực tiếp cho nhân viên giao hàng sau khi nhận và kiểm tra kiện hàng.
-                    </p>
-                  </div>
+                  ) : (
+                    <div className="payment-method-box">
+                      <div className="payment-method-badge">
+                        <ShieldCheck size={16} />
+                        <strong>Thanh toán khi nhận hàng (COD)</strong>
+                      </div>
+                      <p className="payment-method-desc">
+                        Bạn thanh toán tiền mặt trực tiếp cho nhân viên giao hàng sau khi nhận và kiểm tra kiện hàng.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Cam kết của Nếp */}
@@ -1636,23 +1936,199 @@ export default function OrderReviewPage({
                   </div>
                 </div>
 
+                {/* Danh sách lựa chọn phương thức thanh toán */}
                 <div className="order-payment-methods">
-                  <div className="order-payment-option selected order-payment-cod-only">
+                  {/* 1. COD */}
+                  <div
+                    className={`order-payment-option ${selectedPaymentMethod === 'cod' ? 'selected' : ''}`}
+                    onClick={() => setSelectedPaymentMethod('cod')}
+                    role="button"
+                    tabIndex={0}
+                  >
                     <span className="order-payment-icon">
                       <Truck size={20} strokeWidth={1.7} />
                     </span>
                     <div className="order-payment-info">
-                      <strong>{PAYMENT_METHOD.label}</strong>
-                      <span>{PAYMENT_METHOD.desc}</span>
+                      <div className="payment-title-row">
+                        <strong>Thanh toán khi nhận hàng (COD)</strong>
+                        <span className="payment-badge-tag cash">Tiền mặt</span>
+                      </div>
+                      <span>Trả tiền mặt trực tiếp cho nhân viên giao hàng sau khi nhận và đồng kiểm kiện hàng.</span>
                     </div>
                     <span className="order-payment-check">
-                      <CheckCircle2 size={18} />
+                      {selectedPaymentMethod === 'cod' ? (
+                        <CheckCircle2 size={18} />
+                      ) : (
+                        <span className="radio-uncheck" />
+                      )}
                     </span>
                   </div>
-                  <p className="order-cod-notice">
-                    Hiện tại FuniStore chỉ hỗ trợ thanh toán COD. Các phương thức khác sẽ sớm được bổ sung.
-                  </p>
+
+                  {/* 2. Banking / VietQR */}
+                  <div
+                    className={`order-payment-option ${selectedPaymentMethod === 'banking' ? 'selected' : ''}`}
+                    onClick={() => setSelectedPaymentMethod('banking')}
+                    role="button"
+                    tabIndex={0}
+                  >
+                    <span className="order-payment-icon banking-icon">
+                      <QrCode size={20} strokeWidth={1.7} />
+                    </span>
+                    <div className="order-payment-info">
+                      <div className="payment-title-row">
+                        <strong>Chuyển khoản ngân hàng (VietQR / Banking)</strong>
+                        <span className="payment-badge-tag qr">Quét mã QR</span>
+                      </div>
+                      <span>Quét mã VietQR bằng app ngân hàng bất kỳ (MB, Vietcombank, Techcombank, MoMo...). Nhanh chóng & an toàn.</span>
+                    </div>
+                    <span className="order-payment-check">
+                      {selectedPaymentMethod === 'banking' ? (
+                        <CheckCircle2 size={18} />
+                      ) : (
+                        <span className="radio-uncheck" />
+                      )}
+                    </span>
+                  </div>
                 </div>
+
+                {/* Khung quét mã QR Banking khi chọn phương thức chuyển khoản */}
+                {selectedPaymentMethod === 'banking' && (() => {
+                  const step2Fee = subtotal >= FREE_SHIP_THRESHOLD ? 0 : SHIPPING_FEE
+                  const step2Discount = appliedVoucher ? Number(appliedVoucher.discountAmount || 0) : 0
+                  const step2Total = Math.max(0, subtotal - step2Discount + step2Fee)
+                  const step2Memo = 'FUNI ' + (form.phone ? form.phone.trim().replace(/\s+/g, '') : 'THANHTOAN')
+                  const qrUrl = `https://img.vietqr.io/image/${BANKING_CONFIG.bankId}-${BANKING_CONFIG.accountNo}-${BANKING_CONFIG.template}.png?amount=${step2Total}&addInfo=${encodeURIComponent(step2Memo)}&accountName=${encodeURIComponent(BANKING_CONFIG.accountName)}`
+
+                  return (
+                    <div className="banking-qr-card">
+                      <div className="banking-qr-card-header">
+                        <div className="banking-qr-title">
+                          <Landmark size={18} strokeWidth={1.8} />
+                          <div>
+                            <h4>Mã QR chuyển khoản ngân hàng (VietQR)</h4>
+                            <p>Mở ứng dụng ngân hàng bất kỳ để quét mã thanh toán tự động</p>
+                          </div>
+                        </div>
+                        <span className="napas-badge">Napas 247</span>
+                      </div>
+
+                      <div className="banking-qr-card-body">
+                        {/* Cột trái: Ảnh QR Code */}
+                        <div className="banking-qr-frame">
+                          <div className="banking-qr-img-wrap">
+                            <img
+                              src={qrUrl}
+                              alt="Mã QR thanh toán VietQR FuniStore"
+                              className="banking-qr-code-img"
+                            />
+                          </div>
+                          <div className="banking-qr-caption">
+                            <Sparkles size={13} />
+                            <span>Tự động điền đúng số tiền & nội dung</span>
+                          </div>
+                          <a
+                            href={qrUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="banking-download-btn"
+                          >
+                            <ExternalLink size={13} /> Mở ảnh QR lớn
+                          </a>
+                        </div>
+
+                        {/* Cột phải: Chi tiết tài khoản & nút sao chép */}
+                        <div className="banking-details-box">
+                          <div className="bank-detail-row">
+                            <span className="detail-lbl">Ngân hàng:</span>
+                            <span className="detail-val font-semibold">{BANKING_CONFIG.bankName}</span>
+                          </div>
+
+                          <div className="bank-detail-row">
+                            <span className="detail-lbl">Số tài khoản:</span>
+                            <div className="detail-val-action">
+                              <span className="detail-val highlight-val">{BANKING_CONFIG.accountNo}</span>
+                              <button
+                                type="button"
+                                className="copy-field-btn"
+                                onClick={() => handleCopyText(BANKING_CONFIG.accountNo, 'accNo')}
+                              >
+                                {copiedField === 'accNo' ? (
+                                  <>
+                                    <Check size={12} color="#059669" />
+                                    <span className="copied-text">Đã chép</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy size={12} />
+                                    <span>Sao chép</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="bank-detail-row">
+                            <span className="detail-lbl">Chủ tài khoản:</span>
+                            <span className="detail-val font-semibold">{BANKING_CONFIG.accountName}</span>
+                          </div>
+
+                          <div className="bank-detail-row">
+                            <span className="detail-lbl">Số tiền cần chuyển:</span>
+                            <div className="detail-val-action">
+                              <span className="detail-val amount-val">{formatPrice(step2Total)}</span>
+                              <button
+                                type="button"
+                                className="copy-field-btn"
+                                onClick={() => handleCopyText(String(step2Total), 'amount')}
+                              >
+                                {copiedField === 'amount' ? (
+                                  <>
+                                    <Check size={12} color="#059669" />
+                                    <span className="copied-text">Đã chép</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy size={12} />
+                                    <span>Sao chép</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="bank-detail-row">
+                            <span className="detail-lbl">Nội dung chuyển khoản:</span>
+                            <div className="detail-val-action">
+                              <span className="detail-val memo-val">{step2Memo}</span>
+                              <button
+                                type="button"
+                                className="copy-field-btn"
+                                onClick={() => handleCopyText(step2Memo, 'memo')}
+                              >
+                                {copiedField === 'memo' ? (
+                                  <>
+                                    <Check size={12} color="#059669" />
+                                    <span className="copied-text">Đã chép</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy size={12} />
+                                    <span>Sao chép</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="banking-notice-box">
+                            <AlertCircle size={14} className="notice-icon" />
+                            <span>Vui lòng giữ nguyên <strong>Nội dung chuyển khoản</strong> để hệ thống tự động nhận diện và kích hoạt đơn hàng nhanh nhất.</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })()}
 
                 <div className="order-recap-card">
                   <div className="order-recap-heading">

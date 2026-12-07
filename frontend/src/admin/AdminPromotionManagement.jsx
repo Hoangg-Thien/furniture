@@ -23,7 +23,11 @@ import {
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
-  Ticket
+  Ticket,
+  ShoppingBag,
+  Copy,
+  Sparkles,
+  Check
 } from 'lucide-react'
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { VIP_TIER_LABELS, VOUCHER_TYPE_LABELS, isDefaultVoucherCode, memberVoucherCode, parseVoucherCustomerId } from '../lib/vouchers'
@@ -250,6 +254,8 @@ export default function AdminPromotionManagement({ currentUser }) {
       if (!controller.signal.aborted) setChecking(false)
     }
   }
+
+
 
   // Delete program confirmation
   const [deletingProgram, setDeletingProgram] = useState(null)
@@ -733,8 +739,9 @@ export default function AdminPromotionManagement({ currentUser }) {
   }
 
   // Create Voucher
-  const handleCreateVoucher = async (e) => {
+  const handleCreateVoucher = async (e, customProgramId = null) => {
     e.preventDefault()
+    const targetProgId = customProgramId || voucherForm.programId || activeProgramId
     const voucherCode = voucherForm.code.trim().toUpperCase()
     if (!voucherCode) {
       showToast('Mã voucher không được để trống.', 'error')
@@ -761,7 +768,9 @@ export default function AdminPromotionManagement({ currentUser }) {
         status: 'INACTIVE'
       }
 
-      const path = voucherTarget ? `vouchers/${voucherTarget.voucher.id}${voucherTarget.mode === 'replace' ? '/replace' : ''}` : `${voucherForm.programId}/vouchers`
+      const path = voucherTarget
+        ? `vouchers/${voucherTarget.voucher.id}${voucherTarget.mode === 'replace' ? '/replace' : ''}`
+        : `${targetProgId}/vouchers`
       const res = await fetch(`${baseUrl}/api/admin/promotions/${path}`, {
         method: voucherTarget?.mode === 'edit' ? 'PUT' : 'POST',
         headers: getApiHeaders({ 'Content-Type': 'application/json' }),
@@ -775,6 +784,7 @@ export default function AdminPromotionManagement({ currentUser }) {
       if (voucherTypeFilter) setVoucherTypeFilter(payload.voucherType)
       setVoucherTarget(null)
       setVoucherForm(initialVoucherForm(voucherForm.programId, payload.voucherType === 'PRODUCT' ? 'VIP' : payload.voucherType))
+      refreshDetail()
       await fetchPrograms()
     } catch (err) {
       showToast(adminErrorMessage(err), 'error')
@@ -814,6 +824,7 @@ export default function AdminPromotionManagement({ currentUser }) {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Không thể cập nhật trạng thái voucher.')
       showToast(`Voucher ${voucher.code} đã chuyển sang ${newStatus === 'ACTIVE' ? 'Đã kích hoạt' : 'Tạm ngưng'}!`)
+      refreshDetail()
       await fetchPrograms()
     } catch (err) {
       showToast(adminErrorMessage(err), 'error')
@@ -831,8 +842,9 @@ export default function AdminPromotionManagement({ currentUser }) {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Không thể xóa voucher.')
-      showToast(data.message)
+      showToast(data.message || 'Đã xóa voucher thành công!')
       setDeletingVoucher(null)
+      refreshDetail()
       await fetchPrograms()
     } catch (err) {
       showToast(adminErrorMessage(err), 'error')
@@ -1063,7 +1075,6 @@ export default function AdminPromotionManagement({ currentUser }) {
           <div className="promotion-pagination-controls"><label>Số dòng <select aria-label="Số dòng mỗi trang" value={pageSize} onChange={e => setPageSize(Number(e.target.value))}><option value="10">10</option><option value="20">20</option><option value="50">50</option></select></label><button className="btn-action" aria-label="Trang trước" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={16} /></button><span>{currentPage} / {totalPages}</span><button className="btn-action" aria-label="Trang sau" disabled={currentPage >= totalPages} onClick={() => setPage(currentPage + 1)}><ChevronRight size={16} /></button></div>
         </div>
       </section>
-
       {quickProgram && <section ref={programPanelRef} className="promotion-quick-detail" aria-label="Chi tiết chiến dịch">
         <div className="promotion-quick-heading">
           <h2>Chi tiết chiến dịch</h2>

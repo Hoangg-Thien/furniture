@@ -122,8 +122,12 @@ public class OrderService {
         if (guest) {
             customerId = orderRepository.insertGuestCustomer(fullName, phone, fullAddress);
         }
-        Long orderId = orderRepository.insertOrder(customerId, finalTotal, quote.voucherId(), discount, fullAddress,
-                fullName, phone, quote.discountLabel());
+        String pMethod = req.paymentMethod() != null && !req.paymentMethod().trim().isEmpty() ? req.paymentMethod().trim().toUpperCase() : "COD";
+        Long orderId = "COD".equals(pMethod)
+                ? orderRepository.insertOrder(customerId, finalTotal, quote.voucherId(), discount, fullAddress,
+                        fullName, phone, quote.discountLabel())
+                : orderRepository.insertOrder(customerId, finalTotal, quote.voucherId(), discount, fullAddress,
+                        fullName, phone, quote.discountLabel(), pMethod);
         if (orderId == null)
             throw new IllegalStateException("Không thể tạo mã đơn hàng trong database.");
         if (guest) {

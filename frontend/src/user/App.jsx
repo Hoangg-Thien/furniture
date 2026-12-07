@@ -1,7 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
+  AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  ShieldCheck,
   ArrowUpDown,
   Check,
   ChevronDown,
@@ -70,6 +73,8 @@ function App() {
   }
 
   const [currentRoute, setCurrentRoute] = useState(() => getCurrentRoute())
+  const [adminViewNotice, setAdminViewNotice] = useState(null)
+  const [isAdminPreviewMode, setIsAdminPreviewMode] = useState(false)
   const [contactFromProduct, setContactFromProduct] = useState(() => window.history.state?.fromStockWarning === true)
   const [detailReturnScroll, setDetailReturnScroll] = useState(null)
   const detailProductId = currentRoute.startsWith('/products/') ? currentRoute.split('/')[2] : null
@@ -115,13 +120,24 @@ function App() {
   }
 
   // Mở lại cửa hàng từ quản trị trong phạm vi phiên hiện tại.
-  function handleBackToStore() {
-    if (currentRoute === 'admin' && (adminUser?.role === 'ADMIN' || adminUser?.role === 'STAFF')) {
+  function handleBackToStore(fromAdmin = false) {
+    if ((fromAdmin || currentRoute === 'admin') && (adminUser?.role === 'ADMIN' || adminUser?.role === 'STAFF')) {
       try { sessionStorage.setItem('furniture_store_preview', 'true') } catch { /* Keep preview in memory if storage is blocked. */ }
       setStorePreview(true)
     }
     window.history.pushState(null, '', '/')
     setCurrentRoute('store')
+    if (fromAdmin && adminUser && (adminUser.role === 'ADMIN' || adminUser.role === 'STAFF')) {
+      setIsAdminPreviewMode(true)
+      setAdminViewNotice('Bạn đang xem với vai trò Admin')
+      window.scrollTo(0, 0)
+      setTimeout(() => {
+        setAdminViewNotice(null)
+      }, 5000)
+    } else {
+      setIsAdminPreviewMode(false)
+      setAdminViewNotice(null)
+    }
   }
 
   useEffect(() => {
@@ -543,10 +559,16 @@ function App() {
                   phone: order.phone,
                   address: order.address,
                 },
-                paymentMethod: {
-                  id: 'cod',
-                  label: 'Thanh toán khi nhận hàng (COD)',
-                },
+                payment_method: order.payment_method || 'COD',
+                paymentMethod: order.payment_method === 'BANK_TRANSFER'
+                  ? {
+                      id: 'banking',
+                      label: 'Chuyển khoản ngân hàng (VietQR / Banking)',
+                    }
+                  : {
+                      id: 'cod',
+                      label: 'Thanh toán khi nhận hàng (COD)',
+                    },
               }
               setCompletedOrder(liveOrder)
               setOrderOpen(true)
@@ -649,9 +671,15 @@ function App() {
     const now = Date.now()
     setCartExpiresAt(now + CART_TIMEOUT_MS)
     setCartExpired(false)
+    const product = products.find((p) => p.id === productId)
     setCart((currentCart) => {
       if (cartExpiresAt > 0 && now >= cartExpiresAt) currentCart = {}
-      const nextQuantity = (currentCart[productId] || 0) + change
+      const currentQty = currentCart[productId] || 0
+      const nextQuantity = currentQty + change
+      const stock = product ? getProductStock(product) : Infinity
+      if (change > 0 && nextQuantity > stock) {
+        return currentCart
+      }
       const nextCart = { ...currentCart }
       if (nextQuantity <= 0) delete nextCart[productId]
       else nextCart[productId] = nextQuantity
@@ -660,8 +688,11 @@ function App() {
   }
 
   // Kiểm tra khả năng mua và tồn trước khi thêm số lượng vào giỏ.
-  function handleAddToCart(product, requestedQuantity = 1) {
+  function handleAddToCart(product, requestedOrEvent = 1) {
     if (storeReadOnly || !product) return
+    const isEvent = requestedOrEvent && typeof requestedOrEvent === 'object' && typeof requestedOrEvent.stopPropagation === 'function'
+    if (isEvent) requestedOrEvent.stopPropagation()
+    const requestedQuantity = typeof requestedOrEvent === 'number' ? requestedOrEvent : 1
     const currentQuantity = cartExpiresAt > Date.now() ? (cart[product.id] || 0) : 0
     const quantity = Math.min(requestedQuantity, getProductStock(product) - currentQuantity)
     if (quantity <= 0) return
@@ -805,6 +836,8 @@ function App() {
     logoutAdminUser()
     window.history.replaceState(null, '', '/admin')
     setAdminUser(null)
+    setIsAdminPreviewMode(false)
+    setAdminViewNotice(null)
   }
 
   if (currentRoute === 'admin') {
@@ -815,7 +848,7 @@ function App() {
         <Suspense fallback={<p role="status">Đang tải trang quản trị...</p>}>
         <AdminLoginPage
           onLoginSuccess={handleAdminLoginSuccess}
-          onBackToStore={handleBackToStore}
+          onBackToStore={() => handleBackToStore(false)}
         />
         </Suspense>
       )
@@ -826,7 +859,7 @@ function App() {
       <AdminLayout
         currentUser={adminUser}
         onLogout={handleAdminLogout}
-        onBackToStore={handleBackToStore}
+        onBackToStore={() => handleBackToStore(true)}
       />
       </Suspense>
     )
@@ -840,8 +873,148 @@ function App() {
 
   return (
     <div className="storefront">
+      {/* Toast thông báo: Bạn đang xem với vai trò admin (chỉ hiện khi bấm Xem Cửa Hàng từ trang Admin) */}
+      {isAdminPreviewMode && adminViewNotice && (
+        <div
+          className="admin-view-toast"
+          style={{
+            position: 'fixed',
+            top: '20px',
+            right: '20px',
+            zIndex: 99999,
+            background: '#0f172a',
+            color: '#fff',
+            padding: '12px 18px',
+            borderRadius: '10px',
+            boxShadow: '0 10px 30px rgba(0,0,0,0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            borderLeft: '4px solid #10b981',
+            animation: 'fadeIn 0.3s ease'
+          }}
+        >
+          <div style={{ width: '30px', height: '30px', borderRadius: '50%', background: '#10b98126', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#10b981' }}>
+            <ShieldCheck size={18} />
+          </div>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '13.5px', color: '#f8fafc' }}>
+              Bạn đang xem với vai trò Admin
+            </div>
+            <div style={{ fontSize: '11.5px', color: '#94a3b8' }}>
+              {adminUser?.fullName || adminUser?.username ? `Tài khoản: ${adminUser?.fullName || adminUser?.username}` : 'Đang ở chế độ xem trước cửa hàng'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAdminViewNotice(null)}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: '#94a3b8',
+              cursor: 'pointer',
+              padding: '4px',
+              marginLeft: '8px'
+            }}
+            title="Đóng thông báo"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {/* Dải thông báo Chế độ xem Quản trị ở đầu trang (CHỈ HIỂN THỊ KHI CLICK TỪ TRANG ADMIN) */}
+      {isAdminPreviewMode && adminUser && (adminUser.role === 'ADMIN' || adminUser.role === 'STAFF') && (
+        <div
+          className="admin-store-preview-bar"
+          style={{
+            background: 'linear-gradient(90deg, #1e293b 0%, #334155 100%)',
+            color: '#f8fafc',
+            padding: '7px 20px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: '12.5px',
+            position: 'sticky',
+            top: 0,
+            zIndex: 9999,
+            borderBottom: '1px solid #475569'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                background: '#047857',
+                color: '#fff',
+                padding: '2px 8px',
+                borderRadius: '4px',
+                fontWeight: 700,
+                fontSize: '11px'
+              }}
+            >
+              <ShieldCheck size={12} /> CHẾ ĐỘ QUẢN TRỊ
+            </span>
+            <span>Bạn đang xem cửa hàng với vai trò <strong>Admin ({adminUser?.fullName || adminUser?.username})</strong></span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAdminPreviewMode(false)
+                setAdminViewNotice(null)
+                window.history.pushState(null, '', '/admin')
+                setCurrentRoute('admin')
+              }}
+              style={{
+                background: '#376757',
+                color: '#fff',
+                border: 'none',
+                padding: '5px 12px',
+                borderRadius: '5px',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                boxShadow: '0 2px 5px rgba(0,0,0,0.2)'
+              }}
+            >
+              <span>Quay lại trang Admin</span>
+              <ArrowRight size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAdminPreviewMode(false)
+                setAdminViewNotice(null)
+              }}
+              style={{
+                background: 'rgba(255,255,255,0.12)',
+                color: '#cbd5e1',
+                border: 'none',
+                padding: '5px 9px',
+                borderRadius: '5px',
+                fontSize: '11px',
+                fontWeight: 500,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '3px'
+              }}
+              title="Tắt thanh xem trước này"
+            >
+              <X size={13} />
+              <span>Thoát xem</span>
+            </button>
+          </div>
+        </div>
+      )}
       {storeReadOnly && (
-        <div className="toast admin-store-notice" role="status">Bạn đang xem cửa hàng với vai trò {adminUser.role === 'ADMIN' ? 'admin' : 'nhân viên'}. Chỉ xem, không thể mua hàng.</div>
+        <div className="toast admin-store-notice" role="status">Bạn đang xem cửa hàng với vai trò {adminUser?.role === 'ADMIN' ? 'admin' : 'nhân viên'}. Chỉ xem, không thể mua hàng.</div>
       )}
       <div className="announcement">
         <span>Giao hàng miễn phí cho đơn từ {formatPrice(FREE_SHIP_THRESHOLD)}</span>
@@ -1258,72 +1431,132 @@ function App() {
 
           {filteredProducts.length > 0 ? (
             <div className="product-grid">
-              {filteredProducts.map((product, index) => (
-                <article className="product-card" key={product.id} style={{ '--item-index': index }}>
-                  <div className="product-image-wrap">
-                    <button type="button" id={`product-image-${product.id}`} className="product-detail-trigger" onClick={() => openProduct(product.id)} aria-label={`Xem chi tiết ${product.name}`}>
-                      <img className="product-image" src={product.image} alt={product.name} loading={index < 4 ? 'eager' : 'lazy'} decoding="async" />
-                    </button>
-                    {product.badge && <span className="product-badge">{product.badge}</span>}
-                    {cart[product.id] > 0 && (
-                      <span className="product-cart-tag" title={`Đang có ${cart[product.id]} sản phẩm trong giỏ`}>
-                        <ShoppingBag size={11} strokeWidth={2.2} />
-                        <span>Trong giỏ: <strong>{cart[product.id]}</strong></span>
-                      </span>
-                    )}
-                    <button
-                      className={favorites.includes(product.id) ? 'favorite-button is-favorite' : 'favorite-button'}
-                      type="button"
-                      aria-label={favorites.includes(product.id) ? `Bỏ thích ${product.name}` : `Yêu thích ${product.name}`}
-                      aria-pressed={favorites.includes(product.id)}
-                      onClick={() => toggleFavorite(product.id)}
-                    >
-                      <Heart size={19} strokeWidth={1.7} fill={favorites.includes(product.id) ? 'currentColor' : 'none'} />
-                    </button>
-                    <button
-                      className={`quick-add ${justAddedId === product.id ? 'is-added' : ''} ${cart[product.id] > 0 ? 'has-in-cart' : ''}`}
-                      type="button"
-                      aria-label={cart[product.id] > 0 && !storeReadOnly ? `Đã thêm ${product.name} vào giỏ hàng` : `Thêm ${product.name} vào giỏ hàng`}
-                      disabled={storeReadOnly || (cart[product.id] || 0) >= getProductStock(product)}
-                      onClick={() => handleAddToCart(product)}
-                    >
-                      {storeReadOnly ? <span>Chỉ xem</span> : cart[product.id] > 0 ? (
-                        <>
-                          <Check size={16} strokeWidth={2.5} className={justAddedId === product.id ? 'quick-add-check-icon' : undefined} />
-                          <span>Đã thêm</span>
-                        </>
-                      ) : getProductStock(product) === 0 ? (
-                        <span>{product.quantity == null ? 'Chưa xác nhận tồn kho' : 'Hết hàng'}</span>
-                      ) : (
-                        <>
-                          <Plus size={15} />
-                          <span>Thêm vào giỏ</span>
-                        </>
+              {filteredProducts.map((product, index) => {
+                const stock = getProductStock(product)
+                const isUnconfirmed = product.quantity == null
+                const isOutOfStock = !isUnconfirmed && stock <= 0
+                const isLowStock = !isUnconfirmed && !isOutOfStock && stock < 5
+                const inCartQty = cart[product.id] || 0
+                const isMaxInCart = isUnconfirmed || inCartQty >= stock
+
+                return (
+                  <article
+                    className={`product-card ${isOutOfStock ? 'is-out-of-stock' : ''}`}
+                    key={product.id}
+                    style={{ '--item-index': index }}
+                  >
+                    <div className="product-image-wrap">
+                      <button type="button" id={`product-image-${product.id}`} className="product-detail-trigger" onClick={() => openProduct(product.id)} aria-label={`Xem chi tiết ${product.name}`}>
+                        <img className="product-image" src={product.image} alt={product.name} loading={index < 4 ? 'eager' : 'lazy'} decoding="async" />
+                      </button>
+                      {product.badge && <span className="product-badge">{product.badge}</span>}
+
+                      {/* Lớp phủ làm mờ và thông báo khi hết hàng (0 cái) */}
+                      {isOutOfStock && (
+                        <div className="product-stock-overlay out-of-stock">
+                          <span className="stock-overlay-badge">Hết hàng</span>
+                          <span className="stock-overlay-msg">Sản phẩm hiện đang hết hàng, vui lòng chờ nhập thêm hàng</span>
+                        </div>
                       )}
-                    </button>
-                  </div>
-                  <div className="product-meta">
-                    <span>{product.category}</span>
-                    <span className="product-rating">Funi chọn</span>
-                  </div>
-                  <h3>{product.name}</h3>
-                  {(product.quantity == null || product.quantity <= 5) && (
-                    <p className="product-stock">{product.quantity == null ? 'Chưa xác nhận tồn kho' : product.quantity === 0 ? 'Hết hàng' : `Còn ${product.quantity} sản phẩm`}</p>
-                  )}
-                  <div className="product-price-row">
-                    {product.discountPercent > 0 && product.discountedPrice != null ? <>
-                      <del aria-label="Giá gốc">{formatPrice(product.price)}</del>
-                      <span className="product-discount-badge">-{product.discountPercent}%</span>
-                      <strong aria-label="Giá ưu đãi">{formatPrice(product.discountedPrice)}</strong>
-                    </> : <strong>{formatPrice(product.price)}</strong>}
-                  </div>
-                  {product.discountPercent > 0 && product.discountedPrice != null && <p className="product-offer-note">Tự động áp dụng trong giỏ hàng</p>}
-                  {product.soldQuantity != null && <div className="product-sales-row">
-                    {product.bestSeller && <span className="product-bestseller" title="Top 3 sản phẩm bán nhiều nhất từ đơn hoàn thành trong 30 ngày gần đây"><TrendingUp size={13} aria-hidden="true" />Bán chạy</span>}
-                    <span className="product-sold-count" title="Số sản phẩm trong các đơn đã hoàn thành">Đã bán {new Intl.NumberFormat('vi-VN').format(product.soldQuantity)}</span>
-                  </div>}
-                </article>
-              ))}
+
+                      {/* Tag thông báo khi sắp hết hàng (< 5 cái) */}
+                      {!isOutOfStock && isLowStock && (
+                        <span className="product-stock-tag low-stock" title={`Chỉ còn ${stock} sản phẩm trong kho`}>
+                          <AlertTriangle size={11} strokeWidth={2.4} />
+                          <span>Sắp hết (còn {stock})</span>
+                        </span>
+                      )}
+
+                      {inCartQty > 0 && (
+                        <span className="product-cart-tag" title={`Đang có ${inCartQty} sản phẩm trong giỏ`}>
+                          <ShoppingBag size={11} strokeWidth={2.2} />
+                          <span>Trong giỏ: <strong>{inCartQty}</strong></span>
+                        </span>
+                      )}
+
+                      <button
+                        className={favorites.includes(product.id) ? 'favorite-button is-favorite' : 'favorite-button'}
+                        type="button"
+                        aria-label={favorites.includes(product.id) ? `Bỏ thích ${product.name}` : `Yêu thích ${product.name}`}
+                        aria-pressed={favorites.includes(product.id)}
+                        onClick={() => toggleFavorite(product.id)}
+                      >
+                        <Heart size={19} strokeWidth={1.7} fill={favorites.includes(product.id) ? 'currentColor' : 'none'} />
+                      </button>
+
+                      {storeReadOnly ? (
+                        <button className="quick-add" type="button" disabled><span>Chỉ xem</span></button>
+                      ) : isOutOfStock ? (
+                        <button
+                          className="quick-add is-out-of-stock-btn"
+                          type="button"
+                          disabled
+                          aria-label={`${product.name} hiện đang hết hàng`}
+                        >
+                          <span>Tạm hết hàng</span>
+                        </button>
+                      ) : (
+                        <button
+                          className={`quick-add ${justAddedId === product.id ? 'is-added' : ''} ${inCartQty > 0 ? 'has-in-cart' : ''}`}
+                          type="button"
+                          aria-label={isMaxInCart ? 'Đã đạt giới hạn số lượng trong kho' : `Thêm ${product.name} vào giỏ hàng`}
+                          disabled={isMaxInCart}
+                          onClick={(e) => handleAddToCart(product, e)}
+                        >
+                          {justAddedId === product.id ? (
+                            <>
+                              <Check size={16} strokeWidth={2.5} className="quick-add-check-icon" />
+                              <span>Đã thêm! ({inCartQty || 1})</span>
+                            </>
+                          ) : isMaxInCart ? (
+                            <span>Đã đạt tối đa ({inCartQty})</span>
+                          ) : inCartQty > 0 ? (
+                            <>
+                              <Plus size={15} />
+                              <span>Thêm tiếp (đang có {inCartQty})</span>
+                            </>
+                          ) : (
+                            <>
+                              <Plus size={15} />
+                              <span>Thêm vào giỏ</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    <div className="product-meta">
+                      <span>{product.category}</span>
+                      {isOutOfStock ? (
+                        <span className="product-status-label out" title="Sản phẩm tạm hết hàng">
+                          <AlertCircle size={11} /> Hết hàng
+                        </span>
+                      ) : isLowStock ? (
+                        <span className="product-status-label low" title={`Kho chỉ còn ${stock} sản phẩm`}>
+                          <AlertTriangle size={11} /> Sắp hết ({stock})
+                        </span>
+                      ) : (
+                        <span className="product-rating">Funi chọn</span>
+                      )}
+                    </div>
+                    <h3>{product.name}</h3>
+                    {(product.quantity == null || product.quantity <= 5) && (
+                      <p className="product-stock">{product.quantity == null ? 'Chưa xác nhận tồn kho' : product.quantity === 0 ? 'Hết hàng' : `Còn ${product.quantity} sản phẩm`}</p>
+                    )}
+                    <div className="product-price-row">
+                      {product.discountPercent > 0 && product.discountedPrice != null ? <>
+                        <del aria-label="Giá gốc">{formatPrice(product.price)}</del>
+                        <span className="product-discount-badge">-{product.discountPercent}%</span>
+                        <strong aria-label="Giá ưu đãi">{formatPrice(product.discountedPrice)}</strong>
+                      </> : <strong>{formatPrice(product.price)}</strong>}
+                    </div>
+                    {product.discountPercent > 0 && product.discountedPrice != null && <p className="product-offer-note">Tự động áp dụng trong giỏ hàng</p>}
+                    {product.soldQuantity != null && <div className="product-sales-row">
+                      {product.bestSeller && <span className="product-bestseller" title="Top 3 sản phẩm bán nhiều nhất từ đơn hoàn thành trong 30 ngày gần đây"><TrendingUp size={13} aria-hidden="true" />Bán chạy</span>}
+                      <span className="product-sold-count" title="Số sản phẩm trong các đơn đã hoàn thành">Đã bán {new Intl.NumberFormat('vi-VN').format(product.soldQuantity)}</span>
+                    </div>}
+                  </article>
+                )
+              })}
             </div>
           ) : (
             <div className="empty-results">
@@ -1454,7 +1687,7 @@ function App() {
                         <div className="quantity-control">
                           <button type="button" aria-label={`Giảm số lượng ${product.name}`} onClick={() => updateQuantity(product.id, -1)}><Minus size={13} /></button>
                           <span>{cart[product.id]}</span>
-                          <button type="button" aria-label={`Tăng số lượng ${product.name}`} disabled={cart[product.id] >= getProductStock(product)} onClick={() => updateQuantity(product.id, 1)}><Plus size={13} /></button>
+                          <button type="button" aria-label={`Tăng số lượng ${product.name}`} disabled={(cart[product.id] || 0) >= getProductStock(product)} title={(cart[product.id] || 0) >= getProductStock(product) ? "Đã đạt số lượng tồn kho tối đa" : "Tăng số lượng"} onClick={() => updateQuantity(product.id, 1)}><Plus size={13} /></button>
                         </div>
                         <small>{product.quantity == null ? 'Chưa xác nhận tồn kho' : `Tối đa ${product.quantity} sản phẩm theo tồn kho hiện tại`}</small>
                       </div>

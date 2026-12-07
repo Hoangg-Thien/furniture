@@ -84,4 +84,3 @@ public class ProductRepository {
                 resultSet.getBoolean("best_seller")));
     }
 }
-
