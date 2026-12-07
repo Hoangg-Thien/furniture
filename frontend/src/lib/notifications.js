@@ -6,6 +6,12 @@ const ORDER_MESSAGES = {
   CANCELLED: ['Đơn hàng đã được hủy', 'Bạn có thể xem lại đơn hoặc mua lại sản phẩm.'],
 }
 
+const CONTACT_MESSAGES = {
+  PENDING: ['FuniStore đã nhận yêu cầu liên hệ', 'Bên em sẽ liên hệ với anh/chị trong thời gian sớm nhất.'],
+  IN_PROGRESS: ['Admin đang xử lý yêu cầu liên hệ', 'Bên em đang kiểm tra và sẽ liên hệ lại anh/chị trong thời gian sớm nhất.'],
+  RESOLVED: ['Yêu cầu liên hệ đã được giải quyết', 'Cảm ơn anh/chị đã liên hệ FuniStore.'],
+}
+
 // shortcut: show only each order's latest status, store server events when a full history is needed.
 export function getOrderNotifications(orders, dismissedIds = new Set()) {
   return orders.flatMap(order => {
@@ -13,7 +19,36 @@ export function getOrderNotifications(orders, dismissedIds = new Set()) {
     const status = String(order?.status || '').toUpperCase()
     const message = ORDER_MESSAGES[status]
     if (!orderId || !message || dismissedIds.has(`order-${orderId}-${status}`)) return []
-    return [{ id: `order-${orderId}-${status}`, orderId, title: message[0], description: `${order.orderCode || order.orderNumber || `#${orderId}`} · ${message[1]}` }]
+    return [{
+      id: `order-${orderId}-${status}`,
+      kind: 'order',
+      orderId,
+      title: message[0],
+      description: `${order.orderCode || order.orderNumber || `#${orderId}`} · ${message[1]}`,
+      timestamp: parseNotificationTimestamp(order.orderDate || order.order_date) ?? 0,
+    }]
+  })
+}
+
+// Biến trạng thái yêu cầu liên hệ thành thông báo phản hồi từ Admin cho khách hàng.
+export function getContactNotifications(contacts, dismissedIds = new Set()) {
+  if (!Array.isArray(contacts)) return []
+  return contacts.flatMap(contact => {
+    const contactId = contact?.id
+    const status = String(contact?.status || '').toUpperCase()
+    const message = CONTACT_MESSAGES[status]
+    if (!contactId || !message || dismissedIds.has(`contact-${contactId}-${status}`)) return []
+    const note = typeof contact.adminNote === 'string' && contact.adminNote.trim()
+      ? ` Phản hồi từ Admin: ${contact.adminNote.trim()}`
+      : ''
+    return [{
+      id: `contact-${contactId}-${status}`,
+      kind: 'contact',
+      contactId,
+      title: message[0],
+      description: `Yêu cầu #${contactId} · ${message[1]}${note}`,
+      timestamp: parseNotificationTimestamp(contact.handledAt || contact.createdAt) ?? 0,
+    }]
   })
 }
 

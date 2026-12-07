@@ -4,6 +4,7 @@ import {
   ExternalLink,
   FolderTree,
   LayoutDashboard,
+  MessageSquare,
   Percent,
   Receipt,
   ShoppingCart,
@@ -31,6 +32,7 @@ export const ADMIN_MODULES = [
   // Nhóm 4: Quản Trị Hệ Thống (Chỉ ADMIN)
   { id: 'users', name: 'Tài khoản & phân quyền', icon: ShieldAlert, group: 'Quản lý', doc: '01', roles: ['ADMIN'] },
   { id: 'staff', name: 'Nhân viên', icon: UserCheck, group: 'Quản lý', doc: '03', roles: ['ADMIN'] },
+  { id: 'contacts', name: 'Liên hệ khách hàng', icon: MessageSquare, group: 'Quản lý', roles: ['ADMIN'] },
   { id: 'categories', name: 'Danh mục nội thất', icon: FolderTree, group: 'Sản phẩm', doc: '04', roles: ['ADMIN'] },
 
   // Nhóm 5: Chiến Dịch & Tài Chính (Chỉ ADMIN)

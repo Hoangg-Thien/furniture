@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import {
   formatNotificationTime,
+  getContactNotifications,
   getOrderNotifications,
   loadReadNotificationIds,
   parseNotificationTimestamp,
@@ -94,4 +95,16 @@ test('admin notifications place newest orders and staff activities first and sto
   assert.deepEqual(sorted.map(item => item.id), ['order-11', 'activity-5', 'order-10', 'order-9', 'stock-1-0', 'stock-2-3'])
   assert.match(formatNotificationTime('2026-11-30 08:10:00'), /08:10:00/)
   assert.equal(parseNotificationTimestamp(null), null)
+})
+
+test('contact notifications acknowledge pending requests and include admin note on updates', () => {
+  const items = getContactNotifications([
+    { id: 1, status: 'PENDING', createdAt: '2026-12-07T16:57:38Z' },
+    { id: 2, status: 'RESOLVED', adminNote: 'Đã gửi báo giá qua Zalo', handledAt: '2026-12-07T17:10:00Z' },
+  ])
+  assert.equal(items.length, 2)
+  assert.equal(items[0].id, 'contact-1-PENDING')
+  assert.match(items[0].description, /liên hệ với anh\/chị trong thời gian sớm nhất/)
+  assert.equal(items[1].id, 'contact-2-RESOLVED')
+  assert.match(items[1].description, /Đã gửi báo giá qua Zalo/)
 })

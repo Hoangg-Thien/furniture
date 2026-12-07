@@ -6,6 +6,7 @@ import {
   Home,
   LogOut,
   Menu,
+  MessageSquare,
   RefreshCw,
   Search,
   ShoppingCart,
@@ -63,10 +64,11 @@ export default function AdminNavbar({
         const paths = [canReadOrders ? 'orders?status=PENDING&size=5' : null,
           monitorStock ? 'products?lowStock=true&size=100' : null,
           canReadOrders ? 'orders?status=CANCELLED&size=5' : null,
-          role === 'ADMIN' ? 'notifications/activities' : null]
+          role === 'ADMIN' ? 'notifications/activities' : null,
+          role === 'ADMIN' ? 'contacts?status=PENDING&limit=10' : null]
         const responses = await Promise.all(paths.map(path => path ? fetch(`${baseUrl}/api/admin/${path}`, { headers: getApiHeaders(), signal: controller.signal }) : null))
         if (responses.some(response => response && !response.ok)) throw new Error('Unavailable')
-        const [orders, products, cancelledOrders, activities] = await Promise.all(responses.map(response => response ? response.json() : { content: [] }))
+        const [orders, products, cancelledOrders, activities, pendingContacts] = await Promise.all(responses.map(response => response ? response.json() : { content: [] }))
         const stockProducts = [...(products.content || [])]
         for (let page = 1; page < products.totalPages; page++) {
           const response = await fetch(`${baseUrl}/api/admin/products?lowStock=true&size=100&page=${page}`, { headers: getApiHeaders(), signal: controller.signal })
@@ -85,6 +87,13 @@ export default function AdminNavbar({
             title: activity.title, desc: `Nhân viên ${activity.actorUsername}`,
             time: formatNotificationTime(activity.createdAt), icon: UserRound, color: '#376757', bg: '#edf3ef',
             module: activity.module, recordId: ['products', 'orders'].includes(activity.module) ? activity.recordId : null
+          })),
+          ...(role === 'ADMIN' && Array.isArray(pendingContacts) ? pendingContacts : []).map(contact => ({
+            id: `contact-${contact.id}`, kind: 'event', timestamp: parseNotificationTimestamp(contact.createdAt), sortId: contact.id,
+            title: `Yêu cầu liên hệ #${contact.id}`,
+            desc: `${contact.fullName} (${contact.phone}) · ${(contact.message || '').slice(0, 70)}`,
+            time: formatNotificationTime(contact.createdAt), icon: MessageSquare, color: '#1d4ed8', bg: '#eff6ff',
+            module: 'contacts', recordId: contact.id
           })),
           ...(orders.content || []).map(order => ({
             id: `order-${order.id}`, kind: 'event', timestamp: parseNotificationTimestamp(order.orderDate), sortId: order.id,

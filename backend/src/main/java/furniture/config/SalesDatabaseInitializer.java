@@ -56,6 +56,7 @@ public class SalesDatabaseInitializer implements CommandLineRunner {
                 new ResourceDatabasePopulator(new ClassPathResource("voucher_types.sql")).populate(conn);
                 st.execute(new ClassPathResource("member_vouchers.sql").getContentAsString(StandardCharsets.UTF_8));
                 new ResourceDatabasePopulator(new ClassPathResource("receipt_inspection.sql")).populate(conn);
+                new ResourceDatabasePopulator(new ClassPathResource("contact_requests.sql")).populate(conn);
                 st.execute(new ClassPathResource("product_images.sql").getContentAsString(StandardCharsets.UTF_8));
                 log.info("Supabase database đã có dữ liệu từ sales.sql. Bỏ qua khởi tạo.");
                 try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM public.users")) {
@@ -100,6 +101,7 @@ public class SalesDatabaseInitializer implements CommandLineRunner {
             new ResourceDatabasePopulator(new ClassPathResource("guest_checkout.sql"), new ClassPathResource("order_checkout.sql")).populate(conn);
             new ResourceDatabasePopulator(new ClassPathResource("voucher_types.sql")).populate(conn);
             new ResourceDatabasePopulator(new ClassPathResource("receipt_inspection.sql")).populate(conn);
+            new ResourceDatabasePopulator(new ClassPathResource("contact_requests.sql")).populate(conn);
             st.execute(new ClassPathResource("product_images.sql").getContentAsString(StandardCharsets.UTF_8));
 
             st.execute(new ClassPathResource("member_vouchers.sql").getContentAsString(StandardCharsets.UTF_8));

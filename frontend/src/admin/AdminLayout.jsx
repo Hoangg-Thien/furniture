@@ -13,6 +13,7 @@ import AdminPromotionManagement from './AdminPromotionManagement'
 import AdminOrderManagement from './AdminOrderManagement'
 import AdminInvoiceManagement from './AdminInvoiceManagement'
 import AdminReportsManagement from './AdminReportsManagement'
+import AdminContactManagement from './AdminContactManagement'
 import AdminModulePlaceholder from './AdminModulePlaceholder'
 import AdminToastContainer from './AdminToastContainer'
 import AdminGlobalSearchModal from './AdminGlobalSearchModal'
@@ -251,6 +252,12 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
               <AccessDeniedView onGoBack={() => handleSelectModule('orders')} />
             ) : (
               <AdminReportsManagement currentUser={currentUser} />
+            )
+          ) : activeModule === 'contacts' ? (
+            isStaff ? (
+              <AccessDeniedView onGoBack={() => handleSelectModule('orders')} />
+            ) : (
+              <AdminContactManagement notificationTarget={notificationTarget?.module === 'contacts' ? notificationTarget : null} />
             )
           ) : (
             <AdminModulePlaceholder moduleId={activeModule} />
