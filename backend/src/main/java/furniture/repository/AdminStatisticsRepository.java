@@ -18,6 +18,7 @@ import furniture.model.admin.statistics.CategoryRevenueDto;
 import furniture.model.admin.statistics.DailyRevenuePointDto;
 import furniture.model.admin.statistics.DashboardOverviewDto;
 import furniture.model.admin.statistics.DeadStockProductDto;
+import furniture.model.admin.statistics.ProductMonthlySalesDto;
 import furniture.model.admin.statistics.TopProductDto;
 import furniture.model.admin.statistics.VoucherReportDto;
 
@@ -292,6 +293,30 @@ public class AdminStatisticsRepository {
                 rs.getBigDecimal("selling_price"),
                 rs.getObject("days_idle", Long.class)
         ), max);
+    }
+
+    // Gom số lượng và tiền hàng của đơn COMPLETED theo sản phẩm, năm, tháng (theo ngày đặt).
+    public List<ProductMonthlySalesDto> getProductMonthlySales(int fromYear, int toYear) {
+        String sql = """
+                SELECT p.id, p.name,
+                       CAST(EXTRACT(YEAR FROM o.order_date) AS INT) AS sale_year,
+                       CAST(EXTRACT(MONTH FROM o.order_date) AS INT) AS sale_month,
+                       SUM(oi.quantity) AS qty, SUM(oi.amount) AS revenue
+                FROM public.order_items oi
+                JOIN public.orders o ON o.id = oi.order_id
+                JOIN public.products p ON p.id = oi.product_id
+                WHERE o.status = 'COMPLETED' AND o.order_date >= ? AND o.order_date < ?
+                GROUP BY p.id, p.name, CAST(EXTRACT(YEAR FROM o.order_date) AS INT), CAST(EXTRACT(MONTH FROM o.order_date) AS INT)
+                ORDER BY sale_year, sale_month, p.id
+                """;
+        return jdbcTemplate.query(sql, (rs, rowNum) -> new ProductMonthlySalesDto(
+                rs.getLong("id"),
+                rs.getString("name"),
+                rs.getInt("sale_year"),
+                rs.getInt("sale_month"),
+                rs.getLong("qty"),
+                rs.getBigDecimal("revenue")
+        ), LocalDate.of(fromYear, 1, 1).atStartOfDay(), LocalDate.of(toYear + 1, 1, 1).atStartOfDay());
     }
 
     // Tổng hợp dữ liệu sử dụng của các mã voucher đã phát sinh.

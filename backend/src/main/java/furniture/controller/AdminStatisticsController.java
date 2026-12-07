@@ -4,6 +4,7 @@ import furniture.model.admin.statistics.CategoryRevenueDto;
 import furniture.model.admin.statistics.DailyRevenuePointDto;
 import furniture.model.admin.statistics.DashboardOverviewDto;
 import furniture.model.admin.statistics.DeadStockProductDto;
+import furniture.model.admin.statistics.ProductPeriodSalesDto;
 import furniture.model.admin.statistics.TopProductDto;
 import furniture.model.admin.statistics.VoucherReportDto;
 import furniture.service.AdminStatisticsService;
@@ -80,6 +81,15 @@ public class AdminStatisticsController {
             @RequestParam(defaultValue = "5") int limit
     ) {
         return ResponseEntity.ok(statisticsService.getDeadStockProducts(limit));
+    }
+
+    // GET /api/admin/statistics/product-sales?period=quarter&year=2026 — Top 5 sản phẩm theo tháng, quý hoặc năm.
+    @GetMapping("/product-sales")
+    public ResponseEntity<List<ProductPeriodSalesDto>> getProductSales(
+            @RequestParam(defaultValue = "quarter") String period,
+            @RequestParam int year
+    ) {
+        return ResponseEntity.ok(statisticsService.getProductSalesByPeriod(period, year));
     }
 
     // GET /api/admin/statistics/voucher-efficiency — ánh xạ request tới nghiệp vụ getVoucherEfficiency.

@@ -4,102 +4,62 @@ import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { productImageUrl } from '../lib/productImages'
 import { formatProductUnit } from '../lib/productUnits.js'
 import {
-  Download,
+  chartTicks,
+  formatDong,
+  productSalesWorkbook,
+  salesColumns,
+  salesModes,
+  salesYearRange
+} from './productSalesReport.js'
+import {
+  FileSpreadsheet,
   Flame,
-  Layers,
   Package,
-  PackageCheck,
   PackageX,
   RefreshCw,
-  Tag,
-  TrendingDown,
-  TrendingUp,
-  Wallet
+  Tag
 } from 'lucide-react'
 
-// Đổi mốc ngày để các bộ lọc báo cáo dùng ngày lịch Việt Nam.
-function reportDate(now, daysAgo = 0) {
-  const date = new Date(now + 7 * 60 * 60 * 1000)
-  date.setUTCDate(date.getUTCDate() - daysAgo)
-  return date.toISOString().slice(0, 10)
+// Năm hiện tại theo giờ Việt Nam (UTC+7).
+const currentYear = Number(new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 4))
+// Màu cố định theo hạng 1-5 để bảng, biểu đồ và chú thích khớp nhau.
+const productColors = ['#0F766E', '#C2410C', '#A16207', '#4338CA', '#64748B']
+
+// Gọi một endpoint thống kê và đọc JSON.
+async function fetchStatistics(path, signal) {
+  const response = await fetch(`${getApiBaseUrl()}/api/admin/statistics/${path}`, { headers: getApiHeaders(), signal })
+  if (!response.ok) throw new Error('Không tải được báo cáo. Vui lòng kiểm tra kết nối và quyền truy cập rồi thử lại.')
+  return response.json()
 }
 
-const reportPeriods = {
-  quarter: 'Theo quý', month: 'Theo tháng', year: 'Theo năm',
-  today: 'Hôm nay', '7days': '7 ngày qua', '30days': '30 ngày qua', custom: 'Tùy chọn ngày'
-}
-
-// Chuẩn bị khoảng thời gian mặc định khi mở báo cáo.
-function currentReportFilters() {
-  const [year, month] = reportDate(Date.now()).split('-')
-  return { preset: 'quarter', year, month, quarter: String(Math.ceil(Number(month) / 3)) }
-}
-
-// Tạo cặp ngày đưa vào truy vấn theo kiểu lọc hiện tại.
-function reportRange(filters, now = Date.now()) {
-  const { preset, year, month, quarter } = filters
-  if (preset === 'custom') return { preset, fromDate: filters.fromDate, toDate: filters.toDate, label: 'Khoảng ngày tùy chọn' }
-
-  const toDate = reportDate(now)
-  const rollingStarts = {
-    today: toDate,
-    '7days': reportDate(now, 6),
-    '30days': reportDate(now, 29)
-  }
-  if (rollingStarts[preset]) return { preset, fromDate: rollingStarts[preset], toDate, label: reportPeriods[preset] }
-  if (!/^\d{4}$/.test(year) || Number(year) < 1900) return null
-
-  const calendarPeriods = {
-    quarter: { first: Number(quarter) * 3 - 2, last: Number(quarter) * 3, label: `Quý ${quarter}/${year}` },
-    month: { first: Number(month), last: Number(month), label: `Tháng ${Number(month)}/${year}` },
-    year: { first: 1, last: 12, label: `Năm ${year}` }
-  }
-  const { first, last, label } = calendarPeriods[preset]
-  const fromDate = `${year}-${String(first).padStart(2, '0')}-01`
-  const periodEnd = new Date(Date.UTC(Number(year), last, 0)).toISOString().slice(0, 10)
-  return { preset, fromDate, toDate: fromDate <= toDate && toDate < periodEnd ? toDate : periodEnd, label }
-}
-
-// Nhóm điểm dữ liệu theo đơn vị thời gian của biểu đồ.
-function groupCalendarTrend(points, fromDate, toDate, monthsPerGroup) {
-  if (!points.length) return points
-  const firstMonth = Number(fromDate.slice(5, 7))
-  const lastMonth = Number(toDate.slice(5, 7))
-  const groups = Array.from({ length: Math.ceil((lastMonth - firstMonth + 1) / monthsPerGroup) }, (_, index) => ({
-    dateLabel: monthsPerGroup === 3 ? `Quý ${index + 1}` : `Tháng ${firstMonth + index}`,
-    salesRevenue: 0, importCost: 0, ordersCount: 0
-  }))
-
-  for (const point of points) {
-    const month = Number(String(point.dateLabel ?? '').split('/')[1])
-    const group = groups[Math.floor((month - firstMonth) / monthsPerGroup)]
-    if (!group) continue
-    group.salesRevenue += Number(point.salesRevenue || 0)
-    group.importCost += Number(point.importCost || 0)
-    group.ordersCount += Number(point.ordersCount || 0)
-  }
-  return groups
-}
-
-// Định dạng mốc thời gian để hiện trong báo cáo.
-const displayReportDate = date => date.split('-').reverse().join('/')
-
-// Hiện biểu đồ, doanh thu, tồn kho, voucher và chức năng xuất Excel.
+// Hiện thống kê sản phẩm theo Tháng/Quý/Năm và các bảng bán chạy, tồn kho, voucher.
 export default function AdminReportsManagement() {
-  // Bộ lọc thời gian
-  const [filters, setFilters] = useState(currentReportFilters)
-  const [{ preset: dateRangePreset, fromDate, toDate, label: reportLabel }, setDateRange] = useState(() => reportRange(filters))
-  const draftRange = reportRange(filters)
-  const invalidRange = !draftRange?.fromDate || !draftRange.toDate || draftRange.fromDate > draftRange.toDate
-  const showsYear = ['quarter', 'month', 'year'].includes(filters.preset)
+  const [attempt, setAttempt] = useState(0)
 
-  // Trạng thái dữ liệu
+  // Thống kê sản phẩm theo kỳ: mở trang là chế độ Quý của năm hiện tại.
+  const [salesMode, setSalesMode] = useState('quarter')
+  const [salesYear, setSalesYear] = useState(currentYear)
+  const [selectedProductId, setSelectedProductId] = useState('all')
+  // Top 5 do backend trả về, kèm kỳ đã tải để không vẽ dữ liệu kỳ cũ lên cột của kỳ mới.
+  const [sales, setSales] = useState({ key: '', products: [] })
+  const [salesLoading, setSalesLoading] = useState(true)
+  const [salesError, setSalesError] = useState('')
+  const salesKey = `${salesMode}-${salesYear}`
+  const salesPending = salesLoading || (!salesError && sales.key !== salesKey)
+  const [fromYear, toYear] = salesYearRange(salesMode, salesYear)
+  const columns = salesColumns(salesMode, salesYear)
+  const topSales = (sales.key === salesKey ? sales.products : [])
+    .map((product, index) => ({ ...product, color: productColors[index] }))
+  const selectedProduct = topSales.find(product => String(product.productId) === selectedProductId)
+  const chartProducts = selectedProduct ? [selectedProduct] : topSales
+  const ticks = chartTicks(Math.max(0, ...chartProducts.flatMap(product => product.quantities)))
+  const chartTop = ticks[ticks.length - 1]
+  const periodName = salesModes[salesMode]
+  const yearLabel = fromYear === toYear ? `năm ${salesYear}` : `${fromYear}–${toYear}`
+
+  // Dữ liệu 3 tab bên dưới
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
-  const [overview, setOverview] = useState(null)
-  const [revenueTrend, setRevenueTrend] = useState([])
-  const [categoryShare, setCategoryShare] = useState([])
   const [topProducts, setTopProducts] = useState([])
   const [topProductLimit, setTopProductLimit] = useState(5)
   const [showAllTopProducts, setShowAllTopProducts] = useState(false)
@@ -111,48 +71,41 @@ export default function AdminReportsManagement() {
   const deadStockPageCount = Math.max(1, Math.ceil(deadStock.length / 10))
   const [voucherReport, setVoucherReport] = useState([])
   const [activeTab, setActiveTab] = useState('topSelling') // 'topSelling' | 'deadStock' | 'vouchers'
-  const [hoveredTrendPoint, setHoveredTrendPoint] = useState(null)
-  const [exporting, setExporting] = useState(false)
 
-  // Thay đổi giá trị lọc đang nhập trước khi áp dụng.
-  const updateFilter = (key, value) => setFilters(current => ({ ...current, [key]: value }))
-
-  // Xác nhận khoảng thời gian để tải bộ dữ liệu mới.
-  function applyReportFilters(event) {
-    event.preventDefault()
-    if (invalidRange) return
-    setDateRange(reportRange(filters))
-    setAttempt(value => value + 1)
-  }
-
-  // Tải dữ liệu từ Backend
+  // Tải Top 5 của kỳ đang xem; backend đã gom theo tháng/quý/năm.
   useEffect(() => {
     const controller = new AbortController()
-    // Gọi các endpoint thống kê và cập nhật kết quả của kỳ đã chọn.
+    async function loadSales() {
+      setSalesLoading(true)
+      setSalesError('')
+      try {
+        const products = await fetchStatistics(`product-sales?period=${salesMode}&year=${salesYear}`, controller.signal)
+        if (!Array.isArray(products)) throw new Error('Dữ liệu báo cáo không hợp lệ. Vui lòng thử lại.')
+        if (!controller.signal.aborted) setSales({ key: `${salesMode}-${salesYear}`, products })
+      } catch (err) {
+        if (!controller.signal.aborted) setSalesError(adminErrorMessage(err, 'Không thể kết nối máy chủ.'))
+      } finally {
+        if (!controller.signal.aborted) setSalesLoading(false)
+      }
+    }
+    loadSales()
+    return () => controller.abort()
+  }, [salesMode, salesYear, attempt])
+
+  // Tải dữ liệu 3 tab (không phụ thuộc kỳ đang xem).
+  useEffect(() => {
+    const controller = new AbortController()
     async function loadData() {
       setLoading(true)
       setError('')
-      setHoveredTrendPoint(null)
       try {
-        const params = `?fromDate=${fromDate}&toDate=${toDate}`
         // Older running backends interpret limit=0 as the default five rows.
-        const paths = [`overview${params}`, `revenue-trend${params}`, `category-share${params}`,
-          'top-products?limit=2147483647', 'dead-stock?limit=2147483647', 'voucher-efficiency']
-        const [ovRes, trendRes, catRes, topRes, deadRes, voucherRes] = await Promise.all(paths.map(async path => {
-          const response = await fetch(`${getApiBaseUrl()}/api/admin/statistics/${path}`, {
-            headers: getApiHeaders(), signal: controller.signal
-          })
-          if (!response.ok) throw new Error('Không tải được báo cáo. Vui lòng kiểm tra kết nối và quyền truy cập rồi thử lại.')
-          return response.json()
-        }))
-        if (!ovRes || typeof ovRes !== 'object' || !Number.isFinite(ovRes.totalRevenue)
-            || ![trendRes, catRes, topRes, deadRes, voucherRes].every(Array.isArray)) {
+        const [topRes, deadRes, voucherRes] = await Promise.all(['top-products?limit=2147483647',
+          'dead-stock?limit=2147483647', 'voucher-efficiency'].map(path => fetchStatistics(path, controller.signal)))
+        if (![topRes, deadRes, voucherRes].every(Array.isArray)) {
           throw new Error('Dữ liệu báo cáo không hợp lệ. Vui lòng thử lại.')
         }
         if (controller.signal.aborted) return
-        setOverview(ovRes)
-        setRevenueTrend(trendRes)
-        setCategoryShare(catRes)
         setTopProducts(topRes)
         setTopPage(0)
         setDeadStock(deadRes)
@@ -166,29 +119,20 @@ export default function AdminReportsManagement() {
     }
     loadData()
     return () => controller.abort()
-  }, [fromDate, toDate, attempt])
+  }, [attempt])
 
-  // Xuất file Excel
-  const handleExportExcel = async () => {
-    if (invalidRange) return
-    try {
-      setExporting(true)
-      const res = await fetch(`${getApiBaseUrl()}/api/admin/statistics/export-excel?fromDate=${fromDate}&toDate=${toDate}`, { headers: getApiHeaders() })
-      if (!res.ok) throw new Error('Không thể tạo tệp báo cáo Excel')
-      const blob = await res.blob()
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `Bao_Cao_Doanh_Thu_${fromDate}_${toDate}.xls`
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      window.URL.revokeObjectURL(url)
-    } catch (err) {
-      alert('Không thể xuất báo cáo Excel. ' + adminErrorMessage(err))
-    } finally {
-      setExporting(false)
-    }
+  // Xuất bảng Top 5 đang xem ra file Excel, tạo ngay trên trình duyệt.
+  function handleExportExcel() {
+    const title = `Top 5 sản phẩm theo ${periodName.toLowerCase()} - ${yearLabel}`
+    const blob = new Blob([productSalesWorkbook(topSales, columns, title)], { type: 'application/vnd.ms-excel' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `Top5_san_pham_${salesMode}_${fromYear === toYear ? salesYear : `${fromYear}-${toYear}`}.xls`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
   }
 
   // Định dạng tiền tệ VND
@@ -197,19 +141,11 @@ export default function AdminReportsManagement() {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)
   }
 
-  // Tính toán biểu đồ cột xu hướng
-  const isQuarter = dateRangePreset === 'quarter'
-  const isYear = dateRangePreset === 'year'
-  const groupedTrend = isQuarter || isYear
-  const trendPoints = groupedTrend ? groupCalendarTrend(revenueTrend, fromDate, toDate, isYear ? 3 : 1) : revenueTrend
-  const maxRevenue = Math.max(...trendPoints.map((point) => Math.max(point.salesRevenue || 0, point.importCost || 0)), 1000000)
-
-  // Màu sắc cho danh mục tròn
-  const categoryPalette = ['#0F766E', '#3B82F6', '#8B5CF6', '#F59E0B', '#EC4899', '#10B981', '#64748B']
+  const chartQuantity = chartProducts.reduce((sum, product) => sum + product.totalQuantity, 0)
+  const chartRevenue = chartProducts.reduce((sum, product) => sum + product.totalRevenue, 0)
 
   return (
-    <div className="admin-reports-view" aria-busy={loading}>
-      {/* Header trang & bộ lọc thời gian */}
+    <div className="admin-reports-view" aria-busy={loading || salesLoading}>
       <div className="admin-page-header">
         <div>
           <div className="admin-breadcrumb">
@@ -217,270 +153,135 @@ export default function AdminReportsManagement() {
           </div>
           <h1 className="admin-page-title">Trung tâm phân tích & báo cáo doanh thu</h1>
         </div>
-
-        {/* Nút hành động */}
         <div className="admin-header-actions">
           <button
             className="admin-btn admin-btn-secondary"
             onClick={() => setAttempt(value => value + 1)}
-            disabled={loading || invalidRange}
+            disabled={loading || salesLoading}
             title="Làm mới số liệu"
           >
-            <RefreshCw size={16} className={loading ? 'admin-spin' : ''} />
+            <RefreshCw size={16} className={loading || salesLoading ? 'admin-spin' : ''} />
             <span>Làm mới</span>
-          </button>
-
-          <button
-            className="admin-btn admin-btn-accent"
-            onClick={handleExportExcel}
-            disabled={exporting || loading || invalidRange || !!error}
-          >
-            <Download size={16} />
-            <span>{exporting ? 'Đang xuất tệp...' : 'Xuất báo cáo Excel'}</span>
           </button>
         </div>
       </div>
 
-      {/* Thanh công cụ chọn khoảng thời gian */}
-      <form className="admin-reports-filter-bar" aria-label="Bộ lọc kỳ báo cáo" onSubmit={applyReportFilters}>
-        <div className="admin-report-period-controls">
-          <div className="admin-report-period-field">
-            <label htmlFor="reports-period">Kỳ báo cáo</label>
-            <select id="reports-period" value={filters.preset} onChange={event => {
-              const preset = event.target.value
-              setFilters(current => ({ ...current, preset,
-                ...(preset === 'custom' && { fromDate: current.fromDate ?? fromDate, toDate: current.toDate ?? toDate })
-              }))
-            }}>
-              {Object.entries(reportPeriods).map(([preset, label]) => <option key={preset} value={preset}>{label}</option>)}
-            </select>
+      {/* Thống kê sản phẩm theo kỳ: một khung dọc gồm điều khiển, số liệu, biểu đồ và bảng */}
+      <section className="admin-sales-panel" aria-labelledby="sales-title">
+        <header className="admin-sales-head">
+          <div>
+            <h2 className="admin-sales-title" id="sales-title">Thống kê sản phẩm theo {periodName.toLowerCase()}</h2>
+            <p className="admin-sales-desc">Top 5 theo số lượng bán • {yearLabel} • Chỉ tính đơn đã giao</p>
           </div>
-          {showsYear && <div className="admin-report-period-field">
-            <label htmlFor="reports-year">Năm</label>
-            <input id="reports-year" className="admin-report-year" type="number" min="1900" max="9999" step="1" required value={filters.year} onChange={event => updateFilter('year', event.target.value)} />
-          </div>}
-          {filters.preset === 'quarter' && <div className="admin-report-period-field">
-            <label htmlFor="reports-quarter">Quý</label>
-            <select id="reports-quarter" value={filters.quarter} onChange={event => updateFilter('quarter', event.target.value)}>
-              {[1, 2, 3, 4].map(quarter => <option key={quarter} value={quarter}>Quý {quarter}</option>)}
+          <button type="button" className="admin-sales-export" onClick={handleExportExcel}
+            disabled={salesLoading || !!salesError || topSales.length === 0}>
+            <FileSpreadsheet size={16} />
+            <span>Xuất Excel</span>
+          </button>
+        </header>
+
+        <div className="admin-sales-toolbar">
+          <div className="admin-sales-modes" role="group" aria-label="Thống kê theo">
+            {Object.entries(salesModes).map(([mode, label]) => (
+              <button key={mode} type="button" aria-pressed={salesMode === mode} onClick={() => setSalesMode(mode)}>{label}</button>
+            ))}
+          </div>
+          <label className="admin-sales-field">
+            <span>Năm</span>
+            <select value={salesYear} onChange={event => setSalesYear(Number(event.target.value))}>
+              {Array.from({ length: 6 }, (_, index) => currentYear - index).map(year => <option key={year} value={year}>{year}</option>)}
             </select>
-          </div>}
-          {filters.preset === 'month' && <div className="admin-report-period-field">
-            <label htmlFor="reports-month">Tháng</label>
-            <select id="reports-month" value={filters.month} onChange={event => updateFilter('month', event.target.value)}>
-              {Array.from({ length: 12 }, (_, index) => index + 1).map(month => (
-                <option key={month} value={String(month).padStart(2, '0')}>Tháng {month}</option>
-              ))}
+          </label>
+          <label className="admin-sales-field">
+            <span>Sản phẩm</span>
+            <select value={selectedProduct ? selectedProductId : 'all'} onChange={event => setSelectedProductId(event.target.value)}>
+              <option value="all">Tất cả</option>
+              {topSales.map(product => <option key={product.productId} value={product.productId}>{product.productName}</option>)}
             </select>
-          </div>}
-          {filters.preset === 'custom' && <>
-            <div className="admin-report-period-field">
-              <label htmlFor="reports-from-date">Từ ngày</label>
-              <input id="reports-from-date" type="date" required max={filters.toDate} value={filters.fromDate} onChange={event => updateFilter('fromDate', event.target.value)} />
-            </div>
-            <div className="admin-report-period-field">
-              <label htmlFor="reports-to-date">Đến ngày</label>
-              <input id="reports-to-date" type="date" required min={filters.fromDate} value={filters.toDate} onChange={event => updateFilter('toDate', event.target.value)} />
+          </label>
+        </div>
+
+        <dl className="admin-sales-stats">
+          <div>
+            <dt>Đang xem</dt>
+            <dd>{selectedProduct ? selectedProduct.productName : 'Cả Top 5'}</dd>
+          </div>
+          <div>
+            <dt>Tổng số lượng</dt>
+            <dd>{chartQuantity}</dd>
+          </div>
+          <div>
+            <dt>{selectedProduct ? 'Doanh thu' : 'Doanh thu Top 5'}</dt>
+            <dd>{formatDong(chartRevenue)}</dd>
+          </div>
+        </dl>
+
+        {salesPending ? <p className="admin-sales-empty" role="status">Đang tải thống kê...</p>
+          : salesError ? <div className="admin-sales-empty" role="alert">
+            <p>{salesError}</p>
+            <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setAttempt(value => value + 1)}>Thử lại</button>
+          </div>
+          : topSales.length === 0 ? <p className="admin-sales-empty">Chưa có đơn đã giao trong {yearLabel}.</p>
+          : <>
+            <div className="admin-sales-body">
+              {/* Bảng Top 5: màu ở ô hạng trùng màu cột trên biểu đồ, thay cho chú thích riêng */}
+              <div className="admin-table-responsive">
+                <table className="admin-sales-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Sản phẩm</th>
+                      {columns.map(column => <th key={column} scope="col">{column}</th>)}
+                      <th scope="col">Tổng cộng</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {topSales.map((product, index) => (
+                      <tr key={product.productId} className={selectedProduct?.productId === product.productId ? 'is-selected' : undefined}>
+                        <th scope="row">
+                          <span className="admin-sales-rank" style={{ backgroundColor: product.color }}>{index + 1}</span>
+                          <span>
+                            <span className="admin-sales-name">{product.productName}</span>
+                            <span className="admin-sales-meta">
+                              Đã bán {product.totalQuantity} •{' '}
+                              <button type="button" className="admin-sales-link" onClick={() => setSelectedProductId(String(product.productId))}>Xem trên biểu đồ</button>
+                            </span>
+                          </span>
+                        </th>
+                        {product.revenues.map((revenue, columnIndex) => <td key={columns[columnIndex]}>{formatDong(revenue)}</td>)}
+                        <td>{formatDong(product.totalRevenue)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {/* Biểu đồ cột nhóm: số lượng bán của từng sản phẩm trong mỗi kỳ */}
+              <figure className="admin-sales-chart">
+                <figcaption>Số lượng bán theo {periodName.toLowerCase()} • {yearLabel}</figcaption>
+                <div className="admin-sales-plot" role="img" aria-label={`Biểu đồ số lượng bán theo ${periodName.toLowerCase()}, ${yearLabel}`}>
+                  {ticks.map(tick => (
+                    <div key={tick} className="admin-sales-gridline" style={{ bottom: `${tick / chartTop * 100}%` }}><span>{tick}</span></div>
+                  ))}
+                  <div className="admin-sales-groups">
+                    {columns.map((column, columnIndex) => (
+                      <div key={column} className="admin-sales-group">
+                        {chartProducts.map(product => (
+                          <span key={product.productId} className="admin-sales-bar"
+                            style={{ height: `${product.quantities[columnIndex] / chartTop * 100}%`, backgroundColor: product.color }}
+                            title={`${product.productName} • ${column}: ${product.quantities[columnIndex]}`} />
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="admin-sales-xlabels">{columns.map(column => <span key={column}>{column}</span>)}</div>
+              </figure>
             </div>
           </>}
-          <button type="submit" className="admin-btn admin-btn-primary" disabled={invalidRange}>Xem báo cáo</button>
-        </div>
-        {invalidRange && <p className="admin-report-period-error" role="alert">{showsYear
-          ? 'Vui lòng nhập năm từ 1900 đến 9999.'
-          : 'Vui lòng chọn đủ ngày và đảm bảo ngày bắt đầu không sau ngày kết thúc.'}</p>}
-        <div className="admin-report-period-caption" role="status">
-          <div>
-            <span>Kỳ đang xem</span>
-            <strong>{reportLabel}</strong>
-          </div>
-          <span>{displayReportDate(fromDate)} – {displayReportDate(toDate)}</span>
-        </div>
-      </form>
+      </section>
 
       {loading ? <p role="status">Đang tải báo cáo...</p>
         : error ? <div role="alert"><p>{error}</p><button className="admin-btn admin-btn-secondary" onClick={() => setAttempt(value => value + 1)}>Thử lại</button></div>
         : <>
-      <div className="admin-reports-charts-row">
-        <section className="admin-reports-summary" aria-label="Thông tin thống kê">
-          <div className="admin-kpi-grid">
-            {/* Doanh thu */}
-            <div className="admin-kpi-card">
-              <div className="admin-kpi-top">
-                <span className="admin-kpi-title">Doanh thu thực tế</span>
-                <div className="admin-kpi-icon" style={{ backgroundColor: '#ECFDF5', color: '#0F766E' }}>
-                  <Wallet size={20} />
-                </div>
-              </div>
-              <div className="admin-kpi-value">{formatCurrency(overview?.totalRevenue)}</div>
-              <div className="admin-kpi-sub">
-                <span className={overview?.revenueGrowthPercent >= 0 ? 'admin-kpi-trend positive' : 'admin-kpi-trend negative'}>
-                  {overview?.revenueGrowthPercent >= 0 ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-                  {overview?.revenueGrowthPercent >= 0 ? `+${overview?.revenueGrowthPercent}%` : `${overview?.revenueGrowthPercent}%`}
-                </span>
-                <span style={{ marginLeft: 6 }}>so với kỳ trước</span>
-              </div>
-            </div>
-
-            {/* Lợi nhuận gộp */}
-            <div className="admin-kpi-card">
-              <div className="admin-kpi-top">
-                <span className="admin-kpi-title">Chênh lệch thu / nhập hàng</span>
-                <div className="admin-kpi-icon" style={{ backgroundColor: '#FEF3C7', color: '#D97706' }}>
-                  <TrendingUp size={20} />
-                </div>
-              </div>
-              <div className="admin-kpi-value" style={{ color: '#0F766E' }}>
-                {formatCurrency(overview?.grossProfit)}
-              </div>
-              <div className="admin-kpi-sub">
-                Chi phí nhập kho trong kỳ: <span>{formatCurrency(overview?.totalPurchaseCost)}</span>
-              </div>
-            </div>
-
-            {/* Đơn hàng hoàn thành */}
-            <div className="admin-kpi-card">
-              <div className="admin-kpi-top">
-                <span className="admin-kpi-title">Đơn hàng hoàn tất</span>
-                <div className="admin-kpi-icon" style={{ backgroundColor: '#EFF6FF', color: '#3B82F6' }}>
-                  <PackageCheck size={20} />
-                </div>
-              </div>
-              <div className="admin-kpi-value">{overview?.completedOrdersCount ?? 0} đơn</div>
-              <div className="admin-kpi-sub">
-                Tỉ lệ hoàn thành: <strong>{overview?.orderCompletionRate ?? 0}%</strong>
-              </div>
-            </div>
-
-            {/* Sản phẩm đã bán & cảnh báo tồn */}
-            <div className="admin-kpi-card">
-              <div className="admin-kpi-top">
-                <span className="admin-kpi-title">Sản phẩm đã bán</span>
-                <div className="admin-kpi-icon" style={{ backgroundColor: '#FDF2F8', color: '#DB2777' }}>
-                  <Package size={20} />
-                </div>
-              </div>
-              <div className="admin-kpi-value">{overview?.totalItemsSold ?? 0} món</div>
-              <div className="admin-kpi-sub">
-                Cảnh báo tồn kho thấp: <span style={{ color: '#EF4444' }}>{overview?.lowStockProductsCount ?? 0} mã</span>
-              </div>
-            </div>
-          </div>
-          <div className="admin-chart-box admin-donut-box">
-            <div className="admin-chart-header">
-              <div>
-                <h3 className="admin-chart-title">Cơ cấu doanh thu theo loại nội thất</h3>
-                <p className="admin-chart-desc">Tỉ lệ đóng góp doanh số giữa các dòng sản phẩm</p>
-              </div>
-              <Layers size={18} color="#64748B" />
-            </div>
-
-            <div className="admin-donut-content">
-              {categoryShare.length === 0 ? (
-                <div className="admin-chart-empty">Chưa có số liệu danh mục</div>
-              ) : (
-                <>
-                  <div className="admin-donut-progress-list">
-                    {categoryShare.map((cat, idx) => {
-                      const color = categoryPalette[idx % categoryPalette.length]
-                      return (
-                        <div key={cat.categoryId || idx} className="admin-cat-share-item">
-                          <div className="admin-cat-share-head">
-                            <div className="admin-cat-share-name">
-                              <span className="admin-legend-bullet" style={{ backgroundColor: color }}></span>
-                              <span>{cat.categoryName}</span>
-                            </div>
-                            <div className="admin-cat-share-vals">
-                              <span>{formatCurrency(cat.totalRevenue)}</span>
-                              <span className="admin-cat-share-pct">{cat.percentage}%</span>
-                            </div>
-                          </div>
-                          <div className="admin-cat-progress-track">
-                            <div
-                              className="admin-cat-progress-fill"
-                              style={{ width: `${Math.min(cat.percentage, 100)}%`, backgroundColor: color }}
-                            ></div>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </section>
-        <section className="admin-chart-box admin-reports-trend" aria-labelledby="reports-trend-title">
-          <div className="admin-chart-header">
-            <div>
-              <h3 className="admin-chart-title" id="reports-trend-title">Doanh thu và chi phí nhập kho</h3>
-              <p className="admin-chart-desc">{isYear ? 'Tổng hợp theo quý trong năm' : isQuarter ? 'Tổng hợp theo tháng trong quý' : 'Tổng hợp theo ngày'}, dựa trên ngày thanh toán và ngày lập phiếu nhập kho.</p>
-            </div>
-            <div className="admin-chart-legend">
-              <span className="admin-legend-item">
-                <span className="admin-legend-bullet admin-legend-revenue"></span> Doanh thu
-              </span>
-              <span className="admin-legend-item">
-                <span className="admin-legend-bullet admin-legend-cost"></span> Chi phí nhập
-              </span>
-            </div>
-          </div>
-
-          <div className="admin-trend-chart-container">
-            {trendPoints.length === 0 ? (
-              <div className="admin-chart-empty">Không có dữ liệu giao dịch trong khoảng thời gian này</div>
-            ) : (
-              <div className={`admin-bars-wrapper${groupedTrend ? ' admin-bars-calendar' : ''}`}>
-                {trendPoints.map((point, idx) => {
-                  const revHeight = Math.max((Number(point.salesRevenue || 0) / maxRevenue) * 100, 0)
-                  const costHeight = Math.max((Number(point.importCost || 0) / maxRevenue) * 100, 0)
-
-                  return (
-                    <div
-                      key={idx}
-                      className="admin-trend-bar-group"
-                      onMouseEnter={() => setHoveredTrendPoint(point)}
-                      onMouseLeave={() => setHoveredTrendPoint(null)}
-                    >
-                      <div className="admin-bars-pair">
-                        <div
-                          className="admin-bar admin-bar-revenue"
-                          style={{ height: `${revHeight}%` }}
-                          title={`Doanh thu: ${formatCurrency(point.salesRevenue)}`}
-                        ></div>
-                        <div
-                          className="admin-bar admin-bar-cost"
-                          style={{ height: `${costHeight}%` }}
-                          title={`Chi phí nhập: ${formatCurrency(point.importCost)}`}
-                        ></div>
-                      </div>
-                      <span className="admin-bar-label">{point.dateLabel}</span>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-
-            {/* Tooltip khi hover */}
-            {hoveredTrendPoint && (
-              <div className="admin-trend-tooltip">
-                <div className="admin-tooltip-date">{hoveredTrendPoint.dateLabel}</div>
-                <div className="admin-tooltip-row">
-                  <span>Doanh thu:</span>
-                  <span>{formatCurrency(hoveredTrendPoint.salesRevenue)}</span>
-                </div>
-                <div className="admin-tooltip-row">
-                  <span>Chi phí nhập:</span>
-                  <span style={{ color: '#F43F5E' }}>{formatCurrency(hoveredTrendPoint.importCost)}</span>
-                </div>
-                <div className="admin-tooltip-row">
-                  <span>Số đơn hàng:</span>
-                  <span>{hoveredTrendPoint.ordersCount || 0} đơn</span>
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
 
       {/* Vùng Báo Cáo Chuyên Sâu dạng Tabs */}
       <div className="admin-reports-detail-section">

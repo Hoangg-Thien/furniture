@@ -1,5 +1,6 @@
 package furniture;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,6 +28,8 @@ import furniture.model.admin.statistics.CategoryRevenueDto;
 import furniture.model.admin.statistics.DailyRevenuePointDto;
 import furniture.model.admin.statistics.DashboardOverviewDto;
 import furniture.model.admin.statistics.DeadStockProductDto;
+import furniture.model.admin.statistics.ProductMonthlySalesDto;
+import furniture.model.admin.statistics.ProductPeriodSalesDto;
 import furniture.model.admin.statistics.TopProductDto;
 import furniture.model.admin.statistics.VoucherReportDto;
 import furniture.repository.AdminStatisticsRepository;
@@ -55,6 +58,43 @@ class AdminStatisticsServiceTest {
         assertThrows(IllegalArgumentException.class, () -> adminStatisticsService.getCategoryRevenueShare(start, end));
         assertThrows(IllegalArgumentException.class, () -> adminStatisticsService.exportSalesExcel(start, end));
         verifyNoInteractions(adminStatisticsRepository);
+    }
+
+    @Test
+    void invalidProductSalesYearRangesAreRejectedBeforeQuerying() {
+        assertThrows(IllegalArgumentException.class, () -> adminStatisticsService.getProductMonthlySales(2026, 2025));
+        assertThrows(IllegalArgumentException.class, () -> adminStatisticsService.getProductMonthlySales(2010, 2026));
+        assertThrows(IllegalArgumentException.class, () -> adminStatisticsService.getProductMonthlySales(1800, 1801));
+        assertThrows(IllegalArgumentException.class, () -> adminStatisticsService.getProductSalesByPeriod("week", 2026));
+        assertThrows(IllegalArgumentException.class, () -> adminStatisticsService.getProductSalesByPeriod("year", 1903));
+        verifyNoInteractions(adminStatisticsRepository);
+    }
+
+    private static ProductMonthlySalesDto sale(long productId, int year, int month, long quantity) {
+        return new ProductMonthlySalesDto(productId, "SP " + productId, year, month, quantity, BigDecimal.valueOf(quantity * 100));
+    }
+
+    @Test
+    void quarterModeGroupsMonthsIntoQuartersAndKeepsTopFive() {
+        when(adminStatisticsRepository.getProductMonthlySales(2026, 2026)).thenReturn(List.of(
+                sale(1, 2026, 1, 5), sale(1, 2026, 3, 4), sale(1, 2026, 12, 1), sale(2, 2026, 5, 20),
+                sale(4, 2026, 7, 4), sale(5, 2026, 7, 5), sale(6, 2026, 7, 6), sale(7, 2026, 7, 7)));
+        var top = adminStatisticsService.getProductSalesByPeriod("quarter", 2026);
+        assertEquals(List.of(2L, 1L, 7L, 6L, 5L), top.stream().map(ProductPeriodSalesDto::productId).toList());
+        assertArrayEquals(new long[] {9, 0, 0, 1}, top.get(1).quantities());
+        assertEquals(10L, top.get(1).totalQuantity());
+        assertEquals(0, new BigDecimal("1000").compareTo(top.get(1).totalRevenue()));
+        assertEquals(0, new BigDecimal("900").compareTo(top.get(1).revenues()[0]));
+    }
+
+    @Test
+    void monthAndYearModesUseTwelveMonthsAndFiveYears() {
+        when(adminStatisticsRepository.getProductMonthlySales(2026, 2026)).thenReturn(List.of(sale(1, 2026, 12, 3)));
+        assertArrayEquals(new long[] {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3},
+                adminStatisticsService.getProductSalesByPeriod("month", 2026).getFirst().quantities());
+        when(adminStatisticsRepository.getProductMonthlySales(2022, 2026)).thenReturn(List.of(sale(1, 2022, 5, 2), sale(1, 2025, 1, 4)));
+        assertArrayEquals(new long[] {2, 0, 0, 4, 0},
+                adminStatisticsService.getProductSalesByPeriod("year", 2026).getFirst().quantities());
     }
 
     @Test

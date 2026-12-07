@@ -9,6 +9,9 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +21,8 @@ import furniture.model.admin.statistics.CategoryRevenueDto;
 import furniture.model.admin.statistics.DailyRevenuePointDto;
 import furniture.model.admin.statistics.DashboardOverviewDto;
 import furniture.model.admin.statistics.DeadStockProductDto;
+import furniture.model.admin.statistics.ProductMonthlySalesDto;
+import furniture.model.admin.statistics.ProductPeriodSalesDto;
 import furniture.model.admin.statistics.TopProductDto;
 import furniture.model.admin.statistics.VoucherReportDto;
 import furniture.repository.AdminStatisticsRepository;
@@ -58,6 +63,53 @@ public class AdminStatisticsService {
     // Lấy danh sách sản phẩm tồn để hiển thị trong báo cáo.
     public List<DeadStockProductDto> getDeadStockProducts(int limit) {
         return statisticsRepository.getDeadStockProducts(limit);
+    }
+
+    // Kiểm tra khoảng năm (tối đa 10 năm) rồi lấy số bán theo tháng của từng sản phẩm.
+    public List<ProductMonthlySalesDto> getProductMonthlySales(int fromYear, int toYear) {
+        if (fromYear < 1900 || toYear > 9999 || fromYear > toYear || toYear - fromYear > 9) {
+            throw new IllegalArgumentException("Khoảng năm không hợp lệ");
+        }
+        return statisticsRepository.getProductMonthlySales(fromYear, toYear);
+    }
+
+    // Gom số bán theo tháng thành cột của kỳ (12 tháng, 4 quý hoặc 5 năm tới `year`), rồi lấy 5 sản phẩm bán nhiều nhất.
+    public List<ProductPeriodSalesDto> getProductSalesByPeriod(String period, int year) {
+        int columnCount = switch (period) {
+            case "month" -> 12;
+            case "quarter" -> 4;
+            case "year" -> 5;
+            default -> throw new IllegalArgumentException("Kỳ thống kê không hợp lệ");
+        };
+        int fromYear = "year".equals(period) ? year - 4 : year;
+
+        // Cộng dồn từng dòng (sản phẩm, năm, tháng) vào đúng cột của sản phẩm đó.
+        Map<Long, ProductPeriodSalesDto> products = new HashMap<>();
+        for (ProductMonthlySalesDto row : getProductMonthlySales(fromYear, year)) {
+            int column = switch (period) {
+                case "month" -> row.month() - 1;          // T1..T12 → cột 0..11
+                case "quarter" -> (row.month() - 1) / 3;  // tháng 1-3 → Q1 (cột 0), ..., 10-12 → Q4 (cột 3)
+                default -> row.year() - fromYear;         // năm đầu → cột 0, ..., năm đang chọn → cột 4
+            };
+            ProductPeriodSalesDto product = products.computeIfAbsent(row.productId(), id -> {
+                BigDecimal[] revenues = new BigDecimal[columnCount];
+                Arrays.fill(revenues, BigDecimal.ZERO);
+                return new ProductPeriodSalesDto(id, row.productName(), new long[columnCount], revenues, 0, BigDecimal.ZERO);
+            });
+            product.quantities()[column] += row.quantity();
+            product.revenues()[column] = product.revenues()[column].add(row.revenue());
+        }
+
+        // Tính tổng, xếp theo số lượng giảm dần, bằng nhau thì theo tiền giảm dần rồi id tăng dần; lấy 5 sản phẩm.
+        return products.values().stream()
+                .map(p -> new ProductPeriodSalesDto(p.productId(), p.productName(), p.quantities(), p.revenues(),
+                        Arrays.stream(p.quantities()).sum(),
+                        Arrays.stream(p.revenues()).reduce(BigDecimal.ZERO, BigDecimal::add)))
+                .sorted(Comparator.comparingLong(ProductPeriodSalesDto::totalQuantity).reversed()
+                        .thenComparing(ProductPeriodSalesDto::totalRevenue, Comparator.reverseOrder())
+                        .thenComparing(ProductPeriodSalesDto::productId))
+                .limit(5)
+                .toList();
     }
 
     // Lấy số liệu sử dụng voucher cho tab khuyến mãi.

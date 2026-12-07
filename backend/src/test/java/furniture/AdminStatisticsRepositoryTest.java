@@ -92,6 +92,22 @@ class AdminStatisticsRepositoryTest {
     }
 
     @Test
+    void productMonthlySalesCountsOnlyCompletedOrdersInsideYearRange() {
+        jdbc.execute("ALTER TABLE products ADD COLUMN name VARCHAR(100)");
+        jdbc.execute("INSERT INTO orders VALUES (6, 'COMPLETED', '2025-12-31 23:59:59'), (7, 'COMPLETED', '2027-01-01 00:00:00')");
+        jdbc.execute("INSERT INTO order_items VALUES (6, 2, 7, 700), (7, 2, 9, 900)");
+        var rows = repository.getProductMonthlySales(2026, 2026);
+        assertEquals(1, rows.size());
+        assertEquals(11, rows.getFirst().month());
+        assertEquals(13L, rows.getFirst().quantity());
+        assertEquals(0, new BigDecimal("1300").compareTo(rows.getFirst().revenue()));
+        var twoYears = repository.getProductMonthlySales(2025, 2026);
+        assertEquals(2, twoYears.size());
+        assertEquals(2025, twoYears.getFirst().year());
+        assertEquals(7L, twoYears.getFirst().quantity());
+    }
+
+    @Test
     void deadStockIncludesAllEligibleProductsAndPrioritizesNeverSold() {
         jdbc.execute("ALTER TABLE products ADD COLUMN name VARCHAR(100)");
         jdbc.execute("ALTER TABLE products ADD COLUMN image_url VARCHAR(255)");
