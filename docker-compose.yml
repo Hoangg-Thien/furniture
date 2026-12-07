@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:17
+    container_name: furniture-db
+    environment:
+      POSTGRES_DB: furniture
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    ports:
+      - "127.0.0.1:5440:5432"
+    volumes:
+      # Không mount database/*.sql: backend tự nạp schema và dữ liệu khi database rỗng.
+      - furniture_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Qua TCP để không báo healthy với server tạm lúc khởi tạo.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  furniture_pgdata:

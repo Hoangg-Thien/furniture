@@ -1,21 +1,38 @@
 # Spring Boot backend
 
-The backend connects to the Supabase PostgreSQL database using the PostgreSQL JDBC driver already declared in `pom.xml`. It exposes a read-only catalog endpoint at `GET http://localhost:8080/api/products` for the React storefront.
+The backend connects to a PostgreSQL database using the PostgreSQL JDBC driver already declared in `pom.xml`. It exposes a read-only catalog endpoint at `GET http://localhost:8080/api/products` for the React storefront.
 
-## Configure Supabase
+## Configure the database
 
-1. In Supabase, open **Project Settings > Database > Connection string** and choose **Session pooler**. Use the host, port, database, and username shown for your project. A JDBC URL has this shape: `jdbc:postgresql://<pooler-host>:<port>/postgres?sslmode=require`. If you have a URI beginning with `postgresql://`, do not use it unchanged: make the JDBC URL from its host, port, and database parts, and set its username and password in the separate variables below. Keep `sslmode=require`.
-2. For an empty database, start the backend from this checkout with `../database/sales.sql` and `../database/admin_schema_extension.sql` available. The initializer loads the base/admin schema and applies permission migrations.
-3. In PowerShell, set the connection values in the terminal where the backend will run. These are PostgreSQL connection credentials, not the Supabase anon key or service-role key:
+Local development uses PostgreSQL 17 in Docker on port `5440`.
 
-```powershell
-$env:SUPABASE_DB_URL = "jdbc:postgresql://<pooler-host>:<port>/postgres?sslmode=require"
-$env:SUPABASE_DB_USERNAME = "<pooler-username>"
-$env:SUPABASE_DB_PASSWORD = "<database-password>"
-.\mvnw.cmd spring-boot:run
+1. Create `.env` in the repository root (ignored by Git) and choose a local password:
+
+```properties
+DB_URL=jdbc:postgresql://localhost:5440/furniture
+DB_USERNAME=postgres
+DB_PASSWORD=<local-password>
 ```
 
-The application uses `ddl-auto: validate`, so Hibernate checks mappings but does not create or modify tables. Keep the database password out of source control and chat. If a password has already been shared, rotate it in Supabase before using the connection.
+2. From the repository root, start the database, then the backend:
+
+```powershell
+docker compose up -d --wait
+cd backend
+.mvnw.cmd spring-boot:run
+```
+
+On an empty database, startup loads `database/sales.sql`, `database/admin_schema_extension.sql` and the migrations. Do not run `sales.sql` by hand: once `products` has rows, startup skips the admin schema.
+
+To browse the data in DBeaver, create a PostgreSQL connection with host `localhost`, port `5440`, database `furniture`, and the username and password from `.env`.
+
+`docker compose stop` keeps the data. `docker compose down -v` deletes it, and the next backend start loads the seed again.
+
+### Use Supabase or deploy to Render
+
+Set the same three variables to the values from Supabase's **Connection string > Session pooler**, with `DB_URL` in the form `jdbc:postgresql://<pooler-host>:<port>/postgres?sslmode=require`. For the transaction pooler (port `6543`), also append `&prepareThreshold=0`. On Render, set them in the `funistore-api` environment before deploying.
+
+The application uses `ddl-auto: none`, so Hibernate does not create, modify or validate tables. Keep database passwords out of source control and chat.
 
 ## Verify
 

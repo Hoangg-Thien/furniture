@@ -2,6 +2,11 @@ server:
   port: ${PORT:8080}
 
 spring:
+  config:
+    # Chạy được cả từ thư mục gốc lẫn backend/.
+    import:
+      - "optional:file:.env[.properties]"
+      - "optional:file:../.env[.properties]"
   servlet:
     multipart:
       max-file-size: 5MB
@@ -12,10 +17,9 @@ spring:
     time-zone: Asia/Ho_Chi_Minh
     date-format: yyyy-MM-dd HH:mm:ss
   datasource:
-    # Kết nối trực tiếp Supabase PostgreSQL
-    url: jdbc:postgresql://aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres?sslmode=require&prepareThreshold=0
-    username: postgres.nmdtwgmohaoarppengyo
-    password: Vu892005@gmail
+    url: ${DB_URL:jdbc:postgresql://localhost:5440/furniture}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 5
