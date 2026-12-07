@@ -173,8 +173,6 @@ export function getCurrentAdminUser() {
 
 // Lưu định danh quản trị tách với phiên khách.
 export function setCurrentAdminUser(user) {
-  const previous = getCurrentAdminUser()
-  if (!user || user.username !== previous?.username || user.role !== previous?.role) clearNotificationState('admin')
   if (user && (user.role === 'ADMIN' || user.role === 'STAFF')) {
     sessionStorage.setItem(SESSION_ADMIN_KEY, JSON.stringify(user))
   } else {

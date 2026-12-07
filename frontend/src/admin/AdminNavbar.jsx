@@ -36,7 +36,8 @@ export default function AdminNavbar({
   const role = currentUser?.role || 'ADMIN'
   const canReadOrders = canAccessModule(currentUser, 'orders')
   const monitorStock = role === 'ADMIN' || role === 'STAFF'
-  const storageKey = `funi_notifications_admin_${currentUser?.id ?? currentUser?.userId ?? username}`
+  // Lưu riêng từng tài khoản trong localStorage để đăng xuất rồi vào lại vẫn nhớ thông báo đã đọc.
+  const storageKey = `funi_admin_read_notifications_${currentUser?.id ?? currentUser?.userId ?? username}`
 
   // Trạng thái Dropdown Thông báo
   const [showNotifications, setShowNotifications] = useState(false)
@@ -47,7 +48,7 @@ export default function AdminNavbar({
   const readNotificationIds = useRef(new Set())
 
   useEffect(() => {
-    readNotificationIds.current = loadReadNotificationIds(storageKey)
+    readNotificationIds.current = loadReadNotificationIds(storageKey, localStorage)
     const controller = new AbortController()
     let fetching = false
     // Đọc các nguồn đơn, tồn và hoạt động staff có trong quyền hiện tại để dựng chuông.
@@ -144,14 +145,14 @@ export default function AdminNavbar({
   // Đánh dấu các thông báo hiện có đã đọc.
   const handleMarkAllRead = () => {
     notifications.forEach(item => readNotificationIds.current.add(item.id))
-    saveReadNotificationIds(storageKey, readNotificationIds.current)
+    saveReadNotificationIds(storageKey, readNotificationIds.current, localStorage)
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
   }
 
   // Đánh dấu thông báo rồi mở module và bản ghi tương ứng.
   const handleNotificationClick = (item) => {
     readNotificationIds.current.add(item.id)
-    saveReadNotificationIds(storageKey, readNotificationIds.current)
+    saveReadNotificationIds(storageKey, readNotificationIds.current, localStorage)
     setNotifications((prev) =>
       prev.map((n) => (n.id === item.id ? { ...n, unread: false } : n))
     )

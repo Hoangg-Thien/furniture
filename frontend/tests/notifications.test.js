@@ -68,6 +68,20 @@ test('corrupt and blocked storage never prevents reading notifications', () => {
   assert.doesNotThrow(() => saveReadNotificationIds('any', new Set(['order-42-SHIPPING'])))
 })
 
+test('admin read state uses the given storage, survives logout and keeps the 500 newest ids', () => {
+  const values = new Map()
+  const local = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }
+  saveReadNotificationIds('funi_admin_read_notifications_1', new Set(['activity-7']), local)
+  assert.deepEqual([...loadReadNotificationIds('funi_admin_read_notifications_1', local)], ['activity-7'])
+  assert.equal(loadReadNotificationIds('funi_admin_read_notifications_1').size, 0) // sessionStorage untouched
+  const many = new Set(Array.from({ length: 600 }, (_, index) => `order-${index}`))
+  saveReadNotificationIds('funi_admin_read_notifications_1', many, local)
+  const kept = loadReadNotificationIds('funi_admin_read_notifications_1', local)
+  assert.equal(kept.size, 500)
+  assert.equal(kept.has('order-599'), true)
+  assert.equal(kept.has('order-0'), false)
+})
+
 test('admin notifications place newest orders and staff activities first and stock alerts after', () => {
   const orderOld = { id: 'order-10', kind: 'event', timestamp: parseNotificationTimestamp('2026-11-30 08:10:00'), sortId: 10 }
   const staffEdit = { id: 'activity-5', kind: 'event', timestamp: parseNotificationTimestamp('2026-11-30T01:15:00Z'), sortId: 5 }

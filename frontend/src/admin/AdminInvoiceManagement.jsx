@@ -92,7 +92,8 @@ export default function AdminInvoiceManagement({ currentUser }) {
   const [quickLoading, setQuickLoading] = useState(false)
   const [quickError, setQuickError] = useState('')
   const [quickPinned, setQuickPinned] = useState(false)
-  const [quickClosed, setQuickClosed] = useState(false)
+  // Ẩn bảng chi tiết cho tới khi admin rê chuột, bấm hoặc nhấn Enter vào một hóa đơn.
+  const [quickClosed, setQuickClosed] = useState(true)
   const quickRowRef = useRef(null)
   const quickPanelRef = useRef(null)
   const quickTimer = useRef(null)
@@ -106,6 +107,7 @@ export default function AdminInvoiceManagement({ currentUser }) {
     setQuickLoading(false)
     setQuickError('')
     setQuickPinned(false)
+    setQuickClosed(true)
     return () => {
       clearTimeout(quickTimer.current)
       quickRequest.current?.controller.abort()

@@ -923,8 +923,8 @@ function App() {
         </div>
       )}
 
-      {/* Dải thông báo Chế độ xem Quản trị ở đầu trang (CHỈ HIỂN THỊ KHI CLICK TỪ TRANG ADMIN) */}
-      {isAdminPreviewMode && adminUser && (adminUser.role === 'ADMIN' || adminUser.role === 'STAFF') && (
+      {/* Dải này đi cùng chế độ chỉ xem (storeReadOnly); muốn thoát thì bấm "Quay lại trang Admin" */}
+      {storeReadOnly && (
         <div
           className="admin-store-preview-bar"
           style={{
@@ -985,30 +985,6 @@ function App() {
             >
               <span>Quay lại trang Admin</span>
               <ArrowRight size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsAdminPreviewMode(false)
-                setAdminViewNotice(null)
-              }}
-              style={{
-                background: 'rgba(255,255,255,0.12)',
-                color: '#cbd5e1',
-                border: 'none',
-                padding: '5px 9px',
-                borderRadius: '5px',
-                fontSize: '11px',
-                fontWeight: 500,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '3px'
-              }}
-              title="Tắt thanh xem trước này"
-            >
-              <X size={13} />
-              <span>Thoát xem</span>
             </button>
           </div>
         </div>

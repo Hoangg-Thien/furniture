@@ -17,20 +17,20 @@ export function getOrderNotifications(orders, dismissedIds = new Set()) {
   })
 }
 
-// Khôi phục mã thông báo đã đọc theo khóa của khu vực hiện tại.
-export function loadReadNotificationIds(key) {
+// Khôi phục mã thông báo đã đọc theo khóa; khách dùng sessionStorage, admin truyền localStorage để nhớ qua lần đăng nhập sau.
+export function loadReadNotificationIds(key, storage = globalThis.sessionStorage) {
   try {
-    const ids = JSON.parse(sessionStorage.getItem(key) || '[]')
+    const ids = JSON.parse(storage.getItem(key) || '[]')
     return new Set(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [])
   } catch {
     return new Set()
   }
 }
 
-// Lưu trạng thái đã đọc để dùng khi mở lại chuông.
-export function saveReadNotificationIds(key, ids) {
+// Lưu trạng thái đã đọc; chỉ giữ 500 mã mới nhất để bộ nhớ không phình mãi.
+export function saveReadNotificationIds(key, ids, storage = globalThis.sessionStorage) {
   try {
-    sessionStorage.setItem(key, JSON.stringify([...ids]))
+    storage.setItem(key, JSON.stringify([...ids].slice(-500)))
   } catch { /* Unavailable storage must not prevent reading notifications. */ }
 }
 
