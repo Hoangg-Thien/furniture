@@ -5,7 +5,7 @@ export const STAFF_TYPES = {
 }
 
 const modules = {
-  ADMIN: ['dashboard', 'orders', 'invoices', 'customers', 'products', 'suppliers', 'users', 'staff', 'categories', 'promotions', 'reports'],
+  ADMIN: ['dashboard', 'orders', 'invoices', 'customers', 'products', 'suppliers', 'users', 'staff', 'categories', 'promotions', 'reports', 'contacts'],
   SALES: ['orders', 'invoices', 'customers', 'products', 'promotions'],
   WAREHOUSE: ['suppliers', 'products', 'orders'],
   CONTENT: ['products'],

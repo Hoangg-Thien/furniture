@@ -50,7 +50,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
   const [selectedLowStock, setSelectedLowStock] = useState('ALL') // ALL | LOW_STOCK
   const [selectedStatus, setSelectedStatus] = useState('ALL') // ALL | ACTIVE | INACTIVE
   const [page, setPage] = useState(0)
-  const [pageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(10)
   const [totalPages, setTotalPages] = useState(1)
   const [totalElements, setTotalElements] = useState(0)
 

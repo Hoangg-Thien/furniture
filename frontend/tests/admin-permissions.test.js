@@ -9,8 +9,9 @@ test('staff positions have only their assigned modules and landing pages', () =>
     assert.deepEqual(allowedAdminModules(user), expected)
     assert.equal(defaultAdminModule(user), expected[0])
     assert.equal(canAccessModule(user, 'promotions'), staffType === 'SALES')
-    for (const module of ['users', 'staff', 'categories', 'reports', 'dashboard']) assert.equal(canAccessModule(user, module), false)
+    for (const module of ['users', 'staff', 'categories', 'reports', 'dashboard', 'contacts']) assert.equal(canAccessModule(user, module), false)
   }
+  assert.equal(canAccessModule({ role: 'ADMIN' }, 'contacts'), true)
   for (const user of [null, {}, { role: 'STAFF' }, { role: 'STAFF', staffType: 'ADMIN' }, { role: 'CUSTOMER', staffType: 'SALES' }]) {
     assert.deepEqual(allowedAdminModules(user), [])
   }

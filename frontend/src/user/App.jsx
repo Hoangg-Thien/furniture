@@ -48,6 +48,7 @@ import NotificationsMenu from './components/NotificationsMenu'
 import VouchersModal from './components/VouchersModal'
 import NotFoundPage from './components/NotFoundPage'
 import ProductDetails from './components/ProductDetails'
+import ContactSupportForm from './components/ContactSupportForm'
 import './App.css'
 
 // Định dạng tiền theo kiểu hiển thị tiếng Việt.
@@ -559,16 +560,10 @@ function App() {
                   phone: order.phone,
                   address: order.address,
                 },
-                payment_method: order.payment_method || 'COD',
-                paymentMethod: order.payment_method === 'BANK_TRANSFER'
-                  ? {
-                      id: 'banking',
-                      label: 'Chuyển khoản ngân hàng (VietQR / Banking)',
-                    }
-                  : {
-                      id: 'cod',
-                      label: 'Thanh toán khi nhận hàng (COD)',
-                    },
+                paymentMethod: {
+                  id: 'cod',
+                  label: 'Thanh toán khi nhận hàng (COD)',
+                },
               }
               setCompletedOrder(liveOrder)
               setOrderOpen(true)
@@ -1063,6 +1058,7 @@ function App() {
             key={`notifications-${currentUser?.customerId || 'guest'}`}
             customerId={currentUser?.customerId}
             onLogin={() => setAuthOpen(true)}
+            onOpenContact={event => openContact(event, false)}
             onOpenOrder={id => {
               setCompletedOrder(null)
               setOrderOpen(false)
@@ -1221,16 +1217,7 @@ function App() {
             <p>Gọi cho cửa hàng để hỏi về sản phẩm, đặt số lượng lớn hoặc được hỗ trợ với đơn hàng của bạn.</p>
             <a className="contact-phone" href="tel:19006868"><Phone size={20} aria-hidden="true" /> 1900 6868</a>
           </div>
-          <section key={currentUser?.customerId ?? 'guest'} className="contact-support" aria-labelledby="contact-support-title">
-            <h2 id="contact-support-title">Thông tin liên hệ của bạn</h2>
-            <p>Chuẩn bị thông tin để cung cấp cho cửa hàng khi gọi hotline.</p>
-            <div className="contact-fields">
-              <label>Họ và tên<input name="fullName" autoComplete="name" defaultValue={currentUser?.fullName ?? ''} /></label>
-              <label>Email<input type="email" name="email" autoComplete="email" defaultValue={currentUser?.email ?? ''} /></label>
-              <label>Số điện thoại<input type="tel" name="phone" autoComplete="tel" defaultValue={currentUser?.phone ?? ''} /></label>
-              <label>Nội dung cần liên hệ (không bắt buộc)<textarea name="message" rows={4} /></label>
-            </div>
-          </section>
+          <ContactSupportForm key={currentUser?.customerId ?? 'guest'} currentUser={currentUser} readOnly={storeReadOnly} />
         </main>
       ) : currentRoute === 'orders' ? (
         !storeReadOnly && currentUser?.customerId ? (
