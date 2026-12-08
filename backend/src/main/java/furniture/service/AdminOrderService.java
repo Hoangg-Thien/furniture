@@ -124,7 +124,7 @@ public class AdminOrderService {
         }
 
         adminOrderRepository.updateStatus(orderId, "COMPLETED");
-        // shortcut: checkout only supports COD; use the stored payment method when adding other methods.
+        // OrderService.createOrder chỉ nhận COD, nên hóa đơn luôn ghi thu tiền mặt.
         // Ghi hóa đơn ngay trong transaction đang xác nhận giao và thu tiền.
         adminInvoiceService.recordCompletedInvoice(getOrderDetail(orderId), "CASH", order.staffId(),
                 "Đã xác nhận giao hàng thành công và thu đủ tiền COD.");

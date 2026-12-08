@@ -85,14 +85,16 @@ test('legacy browser data is discarded and account carts are retained', () => {
   assert.deepEqual(Object.keys(sessionStorage), [])
 })
 
-test('a customer session exists only in the current tab and logout clears notification state', () => {
+test('a customer session exists only in the current tab and logout keeps read notifications for the next login', () => {
   const user = { userId: 12, customerId: 4, role: 'CUSTOMER' }
   setCurrentUser(user)
   assert.deepEqual(getCurrentUser(), user)
   assert.equal(localStorage.getItem('furniture_customer_user'), null)
-  sessionStorage.setItem('funi_notifications_customer_4', '[]')
+  localStorage.setItem('funi_notifications_customer_4', '["order-1-PENDING"]')
   setCurrentUser(null)
+  assert.equal(getCurrentUser(), null)
   assert.deepEqual(Object.keys(sessionStorage), [])
+  assert.equal(localStorage.getItem('funi_notifications_customer_4'), '["order-1-PENDING"]')
 })
 
 test('closing login before its response cannot save an old session', async () => {
@@ -182,6 +184,15 @@ test('catalog carries live inventory, including sold-out products', async () => 
   assert.equal(result.products[0].bestSeller, true)
   assert.equal(result.products[1].soldQuantity, null)
   assert.equal(result.products[1].bestSeller, false)
+})
+
+test('offline with nothing loaded yet shows no demo products', async () => {
+  // Bản module riêng để chưa có cache từ các test trước.
+  const { loadProducts: freshLoad } = await import('../src/lib/products.js?offline-first')
+  globalThis.fetch = async () => { throw new Error('offline') }
+  const result = await freshLoad()
+  assert.ok(result.error)
+  assert.deepEqual(result.products, [])
 })
 
 test('an offline catalog does not pass old cached inventory off as current', async () => {

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useEffectEvent } from 'react'
+import { useState, useEffect, useRef, useEffectEvent } from 'react'
 import { adminErrorMessage } from './adminDisplay'
 import { formatProductUnit } from '../lib/productUnits'
 import {
@@ -49,6 +49,8 @@ export default function AdminProductManagement({ currentUser, notificationTarget
   const [selectedCategory, setSelectedCategory] = useState('')
   const [selectedLowStock, setSelectedLowStock] = useState('ALL') // ALL | LOW_STOCK
   const [selectedStatus, setSelectedStatus] = useState('ALL') // ALL | ACTIVE | INACTIVE
+  const [minPrice, setMinPrice] = useState('')
+  const [maxPrice, setMaxPrice] = useState('')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(10)
   const [totalPages, setTotalPages] = useState(1)
@@ -98,7 +100,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
       const res = await fetch(`${baseUrl}/api/admin/categories`)
       if (res.ok) {
         const data = await res.json()
-        setCategories(data || [])
+        setCategories(Array.isArray(data) ? data : [])
       }
     } catch (err) {
       console.warn('Không thể tải danh mục:', err)
@@ -111,7 +113,8 @@ export default function AdminProductManagement({ currentUser, notificationTarget
     catId = selectedCategory,
     kw = searchKeyword,
     lowStock = selectedLowStock,
-    status = selectedStatus
+    status = selectedStatus,
+    price = { min: minPrice, max: maxPrice }
   ) {
     productRequest.current?.abort()
     const controller = new AbortController()
@@ -127,17 +130,20 @@ export default function AdminProductManagement({ currentUser, notificationTarget
       if (kw?.trim()) params.append('search', kw.trim())
       if (lowStock === 'LOW_STOCK') params.append('lowStock', 'true')
       if (status && status !== 'ALL') params.append('status', status)
+      if (price.min !== '') params.append('minPrice', price.min)
+      if (price.max !== '') params.append('maxPrice', price.max)
 
       const res = await fetch(`${baseUrl}/api/admin/products?${params.toString()}`, { signal: controller.signal })
       if (!res.ok) {
-        throw new Error(`Lỗi máy chủ (${res.status}): Không thể tải danh sách sản phẩm`)
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.error || `Lỗi máy chủ (${res.status}): Không thể tải danh sách sản phẩm`)
       }
       const data = await res.json()
       if (controller.signal.aborted) return
-      setProducts(data.content || [])
-      setTotalPages(data.totalPages || 1)
-      setTotalElements(data.totalElements || 0)
-      setPage(data.page || 0)
+      setProducts(Array.isArray(data?.content) ? data.content : [])
+      setTotalPages(data?.totalPages || 1)
+      setTotalElements(data?.totalElements || 0)
+      setPage(data?.page || 0)
     } catch (err) {
       if (!controller.signal.aborted) setError(adminErrorMessage(err, 'Lỗi kết nối máy chủ'))
     } finally {
@@ -164,8 +170,10 @@ export default function AdminProductManagement({ currentUser, notificationTarget
     setSelectedCategory('')
     setSelectedLowStock('ALL')
     setSelectedStatus('ALL')
+    setMinPrice('')
+    setMaxPrice('')
     setPage(0)
-    fetchProducts(0, '', '', 'ALL', 'ALL')
+    fetchProducts(0, '', '', 'ALL', 'ALL', { min: '', max: '' })
   }
 
   // 3. Mở Modal Thêm mới sản phẩm
@@ -251,15 +259,15 @@ export default function AdminProductManagement({ currentUser, notificationTarget
       return
     }
 
-    const priceNum = parseFloat(productForm.sellingPrice)
-    if (manageProducts && (isNaN(priceNum) || priceNum < 0)) {
-      setProductFormError('Giá bán phải là số hợp lệ và lớn hơn hoặc bằng 0.')
+    const priceNum = Number(productForm.sellingPrice)
+    if (manageProducts && (!Number.isInteger(priceNum) || priceNum < 1 || priceNum > 10_000_000_000)) {
+      setProductFormError('Giá bán phải là số nguyên VNĐ từ 1 đến 10.000.000.000.')
       return
     }
 
-    const qtyNum = parseInt(productForm.quantity, 10)
-    if (manageProducts && (isNaN(qtyNum) || qtyNum < 0)) {
-      setProductFormError('Số lượng tồn kho phải lớn hơn hoặc bằng 0.')
+    const qtyNum = String(productForm.quantity).trim() === '' ? NaN : Number(productForm.quantity)
+    if (manageProducts && (!Number.isInteger(qtyNum) || qtyNum < 0 || qtyNum > 1_000_000)) {
+      setProductFormError('Số lượng tồn kho phải là số nguyên từ 0 đến 1.000.000.')
       return
     }
 
@@ -472,24 +480,18 @@ export default function AdminProductManagement({ currentUser, notificationTarget
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount)
   }
 
-  // Computed KPI statistics
-  const productStats = useMemo(() => {
-    let lowStock = 0
-    let active = 0
-    let inactive = 0
-    products.forEach((p) => {
-      if (p.quantity !== undefined && p.quantity < 5) lowStock++
-      if (p.isActive !== false) active++
-      else inactive++
-    })
-    return {
-      total: totalElements || products.length,
-      lowStock,
-      active,
-      inactive,
-      categoryCount: categories.length
-    }
-  }, [products, totalElements, categories])
+  // Thẻ thống kê đếm trên toàn bộ kho (không theo trang/bộ lọc): đọc totalElements của API danh sách với size=1.
+  const [catalogCounts, setCatalogCounts] = useState({ total: 0, active: 0, inactive: 0, lowStock: 0 })
+  useEffect(() => {
+    const count = (query) => fetch(`${baseUrl}/api/admin/products?size=1&${query}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => data?.totalElements ?? 0)
+    Promise.all([count(''), count('status=ACTIVE'), count('status=INACTIVE'), count('lowStock=true')])
+      .then(([total, active, inactive, lowStock]) => setCatalogCounts({ total, active, inactive, lowStock }))
+      .catch((err) => console.error('Lỗi tải thống kê sản phẩm:', err))
+  }, [products, baseUrl])
+
+  const productStats = { ...catalogCounts, categoryCount: categories.length }
 
   return (
     <div className="admin-module-view">
@@ -542,7 +544,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
             onClick={openCreateModal}
           >
             <Plus size={16} />
-            <span>+ Thêm Sản Phẩm Mới</span>
+            <span>Thêm Sản Phẩm Mới</span>
           </button>}
         </div>
       </div>
@@ -695,6 +697,38 @@ export default function AdminProductManagement({ currentUser, notificationTarget
             </select>
           </div>
 
+          {/* Price range filter: gõ xong bấm Enter hoặc "Lọc Dữ Liệu" */}
+          <div className="inv-filter-select-group">
+            <label>Giá bán (đ):</label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <input
+                type="number"
+                min="0"
+                step="1000"
+                inputMode="numeric"
+                placeholder="Từ"
+                aria-label="Giá bán từ"
+                value={minPrice}
+                onChange={(e) => setMinPrice(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') fetchProducts(0) }}
+                style={{ width: '120px', height: '42px' }}
+              />
+              <span aria-hidden="true">–</span>
+              <input
+                type="number"
+                min="0"
+                step="1000"
+                inputMode="numeric"
+                placeholder="Đến"
+                aria-label="Giá bán đến"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') fetchProducts(0) }}
+                style={{ width: '120px', height: '42px' }}
+              />
+            </div>
+          </div>
+
           {/* Action buttons */}
           <button
             type="button"
@@ -707,7 +741,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
             <span>Lọc Dữ Liệu</span>
           </button>
 
-          {(searchKeyword || selectedCategory || selectedLowStock !== 'ALL' || selectedStatus !== 'ALL') && (
+          {(searchKeyword || selectedCategory || selectedLowStock !== 'ALL' || selectedStatus !== 'ALL' || minPrice !== '' || maxPrice !== '') && (
             <button
               type="button"
               className="admin-btn admin-btn-outline"
@@ -733,7 +767,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
         </div>
 
         {/* Active Filter Chips */}
-        {(searchKeyword || selectedCategory || selectedLowStock !== 'ALL' || selectedStatus !== 'ALL') && (
+        {(searchKeyword || selectedCategory || selectedLowStock !== 'ALL' || selectedStatus !== 'ALL' || minPrice !== '' || maxPrice !== '') && (
           <div className="inv-active-chips-row">
             <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748B' }}>Đang áp dụng bộ lọc:</span>
             {searchKeyword && (
@@ -792,6 +826,22 @@ export default function AdminProductManagement({ currentUser, notificationTarget
                 </button>
               </span>
             )}
+            {(minPrice !== '' || maxPrice !== '') && (
+              <span className="inv-chip">
+                <span>Giá: {formatVND(minPrice)} – {maxPrice !== '' ? formatVND(maxPrice) : 'không giới hạn'}</span>
+                <button
+                  type="button"
+                  aria-label="Bỏ lọc giá"
+                  onClick={() => {
+                    setMinPrice('')
+                    setMaxPrice('')
+                    fetchProducts(0, selectedCategory, searchKeyword, selectedLowStock, selectedStatus, { min: '', max: '' })
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -834,7 +884,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
         )}
 
         <div className="admin-table-container" style={{ border: 'none' }}>
-          <table className="admin-table">
+          <table className="admin-table admin-table-sticky-actions">
             <thead>
               <tr>
                 <th style={{ width: '65px' }}>Mã</th>
@@ -1082,7 +1132,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
           MODAL 1: THÊM MỚI / CHỈNH SỬA SẢN PHẨM NỘI THẤT
           ==================================================================== */}
       {showProductModal && (
-        <div className="admin-modal-backdrop" onClick={() => setShowProductModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card large" role="dialog" aria-modal="true" aria-label={editContent ? 'Thông tin chỉnh sửa sản phẩm' : 'Thông tin sản phẩm'} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1300,7 +1350,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
           MODAL 2: QUẢN LÝ THƯ VIỆN ALBUM ẢNH ĐA GÓC CHỤP (GALLERY MODAL)
           ==================================================================== */}
       {showGalleryModal && activeGalleryProduct && (
-        <div className="admin-modal-backdrop" onClick={() => setShowGalleryModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card large" role="dialog" aria-modal="true" aria-label="Thư viện ảnh sản phẩm" style={{ maxWidth: '780px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

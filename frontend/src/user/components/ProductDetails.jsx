@@ -72,7 +72,7 @@ export default function ProductDetails({ productId, product, cartQuantity, onCha
             </div>
             <div role="status">
               {stock > 0 && quantity >= stock && (
-                <p className="product-detail-limit">Đã quá số lượng trong kho, nếu bạn cần thì hãy <a href="/contact" onClick={onContact}>liên hệ ngay</a>.</p>
+                <p className="product-detail-limit">Đã chọn tối đa số lượng còn lại trong kho, nếu bạn cần thêm thì hãy <a href="/contact" onClick={onContact}>liên hệ ngay</a>.</p>
               )}
             </div>
           </div>}

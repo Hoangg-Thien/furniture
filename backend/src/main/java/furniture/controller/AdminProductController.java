@@ -1,5 +1,6 @@
 package furniture.controller;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -43,11 +44,13 @@ public class AdminProductController {
 
     // GET /api/admin/products — Trả danh sách sản phẩm theo phạm vi truy vấn của màn hình.
     @GetMapping
-    public ResponseEntity<PageResponse<ProductSummaryDto>> getProducts(
+    public ResponseEntity<?> getProducts(
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Boolean lowStock,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
@@ -58,10 +61,14 @@ public class AdminProductController {
             isActive = false;
         }
 
-        PageResponse<ProductSummaryDto> response = adminProductService.searchProducts(
-                categoryId, search, lowStock, isActive, page, size
-        );
-        return ResponseEntity.ok(response);
+        try {
+            PageResponse<ProductSummaryDto> response = adminProductService.searchProducts(
+                    categoryId, search, lowStock, isActive, minPrice, maxPrice, page, size
+            );
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
+        }
     }
 
     // GET /api/admin/products/{id} — Đọc dữ liệu chi tiết để hiển thị hoặc làm đầu vào cho thao tác quản trị.
@@ -83,9 +90,6 @@ public class AdminProductController {
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi khi tạo sản phẩm: " + e.getMessage()));
         }
     }
 
@@ -102,9 +106,6 @@ public class AdminProductController {
             return ResponseEntity.status(HttpStatus.CREATED).body(result);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi khi nhập danh sách sản phẩm: " + e.getMessage()));
         }
     }
 
@@ -116,9 +117,6 @@ public class AdminProductController {
             return ResponseEntity.ok(updated);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi khi cập nhật sản phẩm: " + e.getMessage()));
         }
     }
 
@@ -143,9 +141,6 @@ public class AdminProductController {
             ));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi khi đổi trạng thái: " + e.getMessage()));
         }
     }
 
@@ -161,9 +156,6 @@ public class AdminProductController {
             return ResponseEntity.ok(images);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi khi tải ảnh: " + e.getMessage()));
         }
     }
 
@@ -179,9 +171,6 @@ public class AdminProductController {
             return ResponseEntity.ok(images);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi khi thêm link ảnh: " + e.getMessage()));
         }
     }
 
@@ -193,9 +182,6 @@ public class AdminProductController {
             return ResponseEntity.ok(Map.of("message", "Đã đặt làm ảnh đại diện chính"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi khi đổi ảnh chính: " + e.getMessage()));
         }
     }
 
@@ -207,9 +193,6 @@ public class AdminProductController {
             return ResponseEntity.ok(Map.of("message", "Đã xóa ảnh thành công"));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi khi xóa ảnh: " + e.getMessage()));
         }
     }
     // GET /api/admin/products/{id}/audit-log — Nhận ID sản phẩm và mốc phân trang của nhật ký.

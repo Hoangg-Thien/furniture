@@ -87,7 +87,7 @@ export async function previewOrder(items, voucherId, signal, preferProductDiscou
     method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
     body: JSON.stringify({ items, voucherId, ...(preferProductDiscounts ? { preferProductDiscounts: true } : {}) }),
   })
-  const data = await response.json()
+  const data = (await response.json().catch(() => null)) || {} // server lỗi có thể trả HTML hoặc null thay vì JSON
   if (!response.ok) throw new Error(data.error || 'Không thể tính tổng đơn hàng. Vui lòng thử lại.')
   if (!Array.isArray(data.items) || !['subtotal', 'discountAmount', 'shippingFee', 'totalAmount'].every(key =>
     typeof data[key] === 'number' && Number.isFinite(data[key]) && data[key] >= 0) || data.discountAmount > data.subtotal) {

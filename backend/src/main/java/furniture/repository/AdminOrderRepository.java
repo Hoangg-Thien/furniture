@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -21,8 +23,18 @@ public class AdminOrderRepository {
 
     private final JdbcTemplate jdbcTemplate;
 
+    // Mã đơn người dùng hay gõ: "#86" hoặc "FUNI-2026-000086" → đơn số 86.
+    private static final Pattern ORDER_CODE = Pattern.compile("(?i)(?:#|FUNI-\\d{4}-)0*(\\d+)");
+
     public AdminOrderRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    // Mẫu LIKE cho cột mã đơn: gõ đúng dạng mã đơn thì so khớp chính xác, còn lại tìm một phần.
+    public static String orderIdPattern(String search) {
+        String term = search.trim();
+        Matcher code = ORDER_CODE.matcher(term);
+        return code.matches() ? code.group(1) : "%" + term + "%";
     }
 
     // Kiểm tra đơn tồn tại theo ID.
@@ -107,7 +119,7 @@ public class AdminOrderRepository {
                         OR LOWER(COALESCE(v.code, '')) LIKE LOWER(?)
                      )
                     """);
-            params.add(p);
+            params.add(orderIdPattern(search));
             params.add(p);
             params.add(p);
             params.add(p);

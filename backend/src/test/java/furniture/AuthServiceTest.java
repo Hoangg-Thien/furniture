@@ -29,6 +29,22 @@ class AuthServiceTest {
     }
 
     @Test
+    void registrationAndProfileRejectInvalidPhoneOrEmail() {
+        var repository = mock(AuthRepository.class);
+        var service = new AuthService(repository, mock(VoucherRepository.class));
+        assertThrows(IllegalArgumentException.class, () -> service.register(new RegisterRequest("customer", "test123", "Customer", "test@example.test", "khong phai so", "123 Main St")));
+        assertThrows(IllegalArgumentException.class, () -> service.register(new RegisterRequest("customer", "test123", "Customer", "khongphaiemail", "0901234567", "123 Main St")));
+        verifyNoInteractions(repository);
+        when(repository.findUserWithCustomerById(1L)).thenReturn(List.of(Map.of(
+                "user_id", 1L, "customer_id", 2L, "username", "customer", "role", "CUSTOMER")));
+        assertThrows(IllegalArgumentException.class, () -> service.updateProfile(1L,
+                new UpdateProfileRequest(null, null, "abcxyz", null, null, null)));
+        // Số có dấu cách vẫn hợp lệ, lưu ở dạng viết liền.
+        service.updateProfile(1L, new UpdateProfileRequest(null, null, "0901 234 567", null, null, null));
+        verify(repository).updateCustomer(1L, null, null, "0901234567", null);
+    }
+
+    @Test
     void passwordChangePreservesThePasswordExactlyAsEntered() {
         var repository = mock(AuthRepository.class);
         when(repository.findUserWithCustomerById(1L)).thenReturn(List.of(Map.of(

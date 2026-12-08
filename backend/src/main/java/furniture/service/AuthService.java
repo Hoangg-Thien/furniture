@@ -43,6 +43,10 @@ public class AuthService {
                 || req.address() == null || req.address().isBlank()) {
             throw new IllegalArgumentException("Email, số điện thoại và địa chỉ giao hàng không được để trống");
         }
+        if (req.username().trim().length() > 50) {
+            throw new IllegalArgumentException("Tên đăng nhập tối đa 50 ký tự");
+        }
+        validateContact(req.fullName().trim(), req.email().trim(), req.phone().replaceAll("\\s+", ""));
 
         String username = req.username().trim();
         if (authRepository.countByUsername(username) > 0) {
@@ -57,7 +61,7 @@ public class AuthService {
         String passwordHash = PasswordUtil.hashPassword(req.password());
         Long userId = authRepository.insertUser(username, passwordHash, "CUSTOMER");
 
-        String phone = req.phone().trim();
+        String phone = req.phone().replaceAll("\\s+", "");
         String address = req.address().trim();
 
         Long customerId = authRepository.insertCustomer(userId, "CUSTOMER", req.fullName().trim(), email, phone, address);
@@ -171,8 +175,9 @@ public class AuthService {
 
         String fullName = (req.fullName() != null && !req.fullName().trim().isEmpty()) ? req.fullName().trim() : (String) user.get("full_name");
         String email = (req.email() != null && !req.email().trim().isEmpty()) ? req.email().trim() : (String) user.get("email");
-        String phone = (req.phone() != null) ? (req.phone().trim().isEmpty() ? null : req.phone().trim()) : (String) user.get("phone");
+        String phone = (req.phone() != null) ? (req.phone().trim().isEmpty() ? null : req.phone().replaceAll("\\s+", "")) : (String) user.get("phone");
         String address = (req.address() != null) ? (req.address().trim().isEmpty() ? null : req.address().trim()) : (String) user.get("address");
+        validateContact(fullName, email, phone);
 
         String oldEmail = (String) user.get("email");
         if (email != null && !email.equalsIgnoreCase(oldEmail != null ? oldEmail : "")) {
@@ -209,4 +214,17 @@ public class AuthService {
         return authRepository.findAllCustomers();
     }
 
+
+    // Dùng chung cho đăng ký và sửa hồ sơ; trường null (không đổi/không có) thì bỏ qua.
+    static void validateContact(String fullName, String email, String phone) {
+        if (fullName != null && fullName.length() > 150) {
+            throw new IllegalArgumentException("Họ tên tối đa 150 ký tự");
+        }
+        if (email != null && (email.length() > 150 || !email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+"))) {
+            throw new IllegalArgumentException("Email không hợp lệ (ví dụ: ten@gmail.com)");
+        }
+        if (phone != null && !phone.matches("(0|\\+84)\\d{8,10}")) {
+            throw new IllegalArgumentException("Số điện thoại không hợp lệ (bắt đầu bằng 0 hoặc +84, 9–11 chữ số)");
+        }
+    }
 }

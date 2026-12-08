@@ -117,6 +117,12 @@ public class OrderRepository {
         return jdbcTemplate.queryForObject("SELECT selling_price FROM public.products WHERE id = ?", BigDecimal.class, productId);
     }
 
+    // Tên sản phẩm cho thông báo lỗi; null nếu sản phẩm không còn.
+    public String findProductName(Long productId) {
+        List<String> names = jdbcTemplate.queryForList("SELECT name FROM public.products WHERE id = ?", String.class, productId);
+        return names.isEmpty() ? null : names.get(0);
+    }
+
     // Khóa bản ghi voucher theo ID rồi đọc mã để kiểm tra.
     public String findVoucherCode(Long voucherId) throws IllegalArgumentException {
         List<String> codes = jdbcTemplate.query("SELECT code FROM public.vouchers WHERE id = ? FOR UPDATE", (rs, row) -> rs.getString("code"), voucherId);

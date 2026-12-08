@@ -10,9 +10,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import org.mockito.Mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -66,6 +69,15 @@ public class AdminUserServiceTest {
 
         assertFalse(newStatus);
         verify(adminUserRepository).updateActiveStatus(targetId, false);
+    }
+
+    @Test
+    void testCreateUser_UsernameWithSpacesOrAccents_ThrowsException() {
+        for (String username : new String[] {"có dấu cách", "staff 01", "x".repeat(51)}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> adminUserService.createUser(new CreateUserRequest(username, "password123", "STAFF")), username);
+        }
+        verify(adminUserRepository, never()).insertUser(any(), any(), any(), anyBoolean());
     }
 
     @Test

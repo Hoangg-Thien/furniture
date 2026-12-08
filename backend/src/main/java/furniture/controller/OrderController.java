@@ -79,10 +79,6 @@ public class OrderController {
             return ResponseEntity.ok(orderService.getOrders(customerId));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi lấy danh sách đơn hàng: " + ex.getMessage()));
         }
     }
 
@@ -100,30 +96,24 @@ public class OrderController {
             return ResponseEntity.ok(orderService.getOrderById(orderId));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", ex.getMessage()));
         }
     }
 
     // POST /api/orders/{id}/cancel — Chỉ hoàn tồn và lượt voucher khi cập nhật trạng thái hủy thành công.
     @PostMapping("/{id}/cancel")
     public ResponseEntity<?> cancelOrder(@PathVariable String id) {
-        try {
-            Long orderId;
-            if (id.startsWith("FUNI-")) {
-                String[] parts = id.split("-");
-                orderId = Long.parseLong(parts[parts.length - 1]);
-            } else {
-                orderId = Long.parseLong(id);
-            }
-            boolean success = orderService.cancelOrder(orderId);
-            if (success) {
-                return ResponseEntity.ok(Map.of("message", "Đã hủy đơn hàng #" + id + " thành công.", "status", "CANCELLED"));
-            } else {
-                return ResponseEntity.badRequest().body(Map.of("error", "Không thể hủy đơn hàng (đơn không tồn tại hoặc đã được xử lý)."));
-            }
-        } catch (Exception ex) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", ex.getMessage()));
+        Long orderId;
+        if (id.startsWith("FUNI-")) {
+            String[] parts = id.split("-");
+            orderId = Long.parseLong(parts[parts.length - 1]);
+        } else {
+            orderId = Long.parseLong(id);
+        }
+        boolean success = orderService.cancelOrder(orderId);
+        if (success) {
+            return ResponseEntity.ok(Map.of("message", "Đã hủy đơn hàng #" + id + " thành công.", "status", "CANCELLED"));
+        } else {
+            return ResponseEntity.badRequest().body(Map.of("error", "Không thể hủy đơn hàng (đơn không tồn tại hoặc đã được xử lý)."));
         }
     }
 }

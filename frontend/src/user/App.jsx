@@ -29,7 +29,7 @@ import { loadProducts } from '../lib/products'
 import { getApiBaseUrl, setPersistentApiBaseUrl } from '../lib/apiConfig'
 import { productImageUrl } from '../lib/productImages'
 import { filterByVietnameseSearch } from '../lib/vietnameseSearch'
-import { readCart, saveCart, cartStorageKey, CART_TIMEOUT_MS, getProductStock, limitCartToStock } from './lib/cart'
+import { readCart, saveCart, cartStorageKey, CART_TIMEOUT_MS, getProductStock, limitCartToStock, mergeCartItems } from './lib/cart'
 import { FREE_SHIP_THRESHOLD, STANDARD_SHIPPING_FEE, isCheckoutPath } from './lib/checkout'
 import { fetchOrderById, previewOrder } from '../lib/orders'
 import {
@@ -190,6 +190,7 @@ function App() {
     productReturn.current = null
   }, [currentRoute, products.length])
   const [catalogError, setCatalogError] = useState('')
+  const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [activeCategory, setActiveCategory] = useState('Tất cả')
 
   const categories = ['Tất cả', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean)))]
@@ -279,6 +280,8 @@ function App() {
     }
   }, [currentRoute])
   const [authOpen, setAuthOpen] = useState(false)
+  const [authNotice, setAuthNotice] = useState('')
+  const [adminLogoutReason, setAdminLogoutReason] = useState('')
   const [welcomeOpen, setWelcomeOpen] = useState(false)
   const welcomeDialog = useRef(null)
   useEffect(() => {
@@ -301,8 +304,15 @@ function App() {
   const setCurrentUser = useCallback(user => {
     const nextCartKey = cartStorageKey(user?.customerId)
     if (nextCartKey !== cartKey) {
+      const wasGuest = cartKey === cartStorageKey(null)
+      // Khách vãng lai vừa đăng nhập: cộng giỏ đang chọn vào giỏ đã lưu của tài khoản.
+      const guestItems = wasGuest ? readCart(cartKey).items : {}
       saveCart({}, 0, cartStorageKey(null))
-      const { items, expiresAt } = readCart(nextCartKey)
+      const saved = readCart(nextCartKey)
+      const merged = mergeCartItems(saved.items, guestItems)
+      const items = merged !== saved.items && products.length ? limitCartToStock(merged, products) : merged
+      const expiresAt = items === saved.items ? saved.expiresAt : Date.now() + CART_TIMEOUT_MS
+      if (items !== saved.items) saveCart(items, expiresAt, nextCartKey)
       syncedCart.current = items
       setCart(items)
       setCartExpiresAt(expiresAt)
@@ -318,15 +328,17 @@ function App() {
       setVouchersOpen(false)
       setOrderOpen(false)
       setCompletedOrder(null)
-      setFavorites([])
-      setShowFavorites(false)
+      if (!wasGuest) {
+        setFavorites([])
+        setShowFavorites(false)
+      }
     }
     setCustomerUser(user)
-  }, [cartKey])
+  }, [cartKey, products])
 
   useEffect(() => {
     // Dọn phiên khách đã hết hạn và mở lại hộp đăng nhập.
-    const expireSession = () => { logoutUser(); setCurrentUser(null); setAuthOpen(true) }
+    const expireSession = () => { logoutUser(); setCurrentUser(null); setAuthNotice('Phiên đăng nhập đã hết hạn hoặc tài khoản đã bị khóa. Vui lòng đăng nhập lại.'); setAuthOpen(true) }
     window.addEventListener('customer-session-expired', expireSession)
     return () => window.removeEventListener('customer-session-expired', expireSession)
   }, [setCurrentUser])
@@ -473,6 +485,7 @@ function App() {
           if (!error) setCart(currentCart => limitCartToStock(currentCart, loadedProducts))
         }
         setCatalogError(error?.message ?? '')
+        setCatalogLoaded(true)
       })
     }
     refreshProducts()
@@ -519,7 +532,8 @@ function App() {
         const urlParams = new URLSearchParams(window.location.search)
         const orderIdParam = urlParams.get('id')
         // Chuyển token từ fragment sang request đọc đơn qua hàm fetchOrderById.
-        const guestToken = new URLSearchParams(window.location.hash.slice(1)).get('token')
+        let guestToken = new URLSearchParams(window.location.hash.slice(1)).get('token')
+        try { guestToken ||= sessionStorage.getItem(`furniture_guest_order:${orderIdParam}`) } catch { /* Storage bị chặn: cần liên kết có token. */ }
         setOrderOpen(false)
         setCompletedOrder(null)
 
@@ -614,6 +628,8 @@ function App() {
     }
   }, [cartOpen, orderOpen])
 
+  // Giá khách thấy trên thẻ sản phẩm (giá ưu đãi nếu có), dùng cho lọc và sắp xếp theo giá.
+  const shownPrice = (product) => product.discountPercent > 0 && product.discountedPrice != null ? product.discountedPrice : product.price
   // Lọc và sắp xếp danh sách đã tải ngay trên giao diện.
   const filteredProducts = filterByVietnameseSearch(
     products.filter((product) => {
@@ -621,18 +637,18 @@ function App() {
       const matchesFav = !showFavorites || favorites.includes(product.id)
       const matchesMin = appliedPriceRange.min == null || (
         appliedPriceRange.minExclusive
-          ? product.price > appliedPriceRange.min
-          : product.price >= appliedPriceRange.min
+          ? shownPrice(product) > appliedPriceRange.min
+          : shownPrice(product) >= appliedPriceRange.min
       )
-      const matchesMax = appliedPriceRange.max == null || product.price <= appliedPriceRange.max
+      const matchesMax = appliedPriceRange.max == null || shownPrice(product) <= appliedPriceRange.max
       return matchesCategory && matchesFav && matchesMin && matchesMax
     }),
     searchTerm,
     (product) => product.name,
   )
     .sort((a, b) => {
-      if (sortOrder === 'PRICE_ASC') return a.price - b.price
-      if (sortOrder === 'PRICE_DESC') return b.price - a.price
+      if (sortOrder === 'PRICE_ASC') return shownPrice(a) - shownPrice(b)
+      if (sortOrder === 'PRICE_DESC') return shownPrice(b) - shownPrice(a)
       if (sortOrder === 'NAME_ASC') return a.name.localeCompare(b.name, 'vi')
       if (sortOrder === 'NAME_DESC') return b.name.localeCompare(a.name, 'vi')
       return 0
@@ -823,11 +839,14 @@ function App() {
 
   // Nhận định danh quản trị sau khi đăng nhập thành công.
   function handleAdminLoginSuccess(user) {
+    setAdminLogoutReason('')
     setAdminUser(user)
   }
 
   // Dọn phiên quản trị và cập nhật trạng thái màn hình.
-  function handleAdminLogout() {
+  // reason: câu báo khi bị đăng xuất do phiên hết hạn/bị khóa (nút Đăng xuất truyền vào event, bỏ qua).
+  function handleAdminLogout(reason) {
+    setAdminLogoutReason(typeof reason === 'string' ? reason : '')
     logoutAdminUser()
     window.history.replaceState(null, '', '/admin')
     setAdminUser(null)
@@ -843,6 +862,7 @@ function App() {
         <Suspense fallback={<p role="status">Đang tải trang quản trị...</p>}>
         <AdminLoginPage
           onLoginSuccess={handleAdminLoginSuccess}
+          notice={adminLogoutReason}
           onBackToStore={() => handleBackToStore(false)}
         />
         </Suspense>
@@ -1381,14 +1401,15 @@ function App() {
 
           {catalogError && (
             <p className="catalog-note" role="status">
-              Chưa tải được tồn kho mới nhất. Hãy kiểm tra kết nối và backend.{' '}
+              {products.length ? 'Chưa tải được tồn kho mới nhất. Hãy kiểm tra kết nối và backend.' : 'Không tải được danh sách sản phẩm. Hãy kiểm tra kết nối rồi thử lại.'}{' '}
               <button type="button" onClick={() => window.dispatchEvent(new Event('focus'))}>Thử lại</button>{' '}
-              <button type="button" onClick={() => {
+              {/* Chỉ app Android cần đổi địa chỉ server; khách trên web không cần thấy nút này. */}
+              {window.Capacitor?.isNativePlatform?.() && <button type="button" onClick={() => {
                 const next = window.prompt('Nhập link server (ví dụ https://....trycloudflare.com):', getApiBaseUrl())
                 if (next === null) return
                 setPersistentApiBaseUrl(next)
                 window.location.reload()
-              }}>Đổi link server</button>
+              }}>Đổi link server</button>}
             </p>
           )}
 
@@ -1521,7 +1542,9 @@ function App() {
                 )
               })}
             </div>
-          ) : (
+          ) : !catalogLoaded ? (
+            <p className="catalog-note" role="status">Đang tải sản phẩm...</p>
+          ) : products.length === 0 && catalogError ? null : (
             <div className="empty-results">
               <Search size={24} />
               <p>Chưa tìm thấy món đồ phù hợp với mức giá hoặc danh mục đã chọn.</p>
@@ -1787,8 +1810,10 @@ function App() {
         </div>
       )}
       {!storeReadOnly && authOpen && <AuthModal
-        onClose={() => setAuthOpen(false)}
+        notice={authNotice}
+        onClose={() => { setAuthOpen(false); setAuthNotice('') }}
         onAuthSuccess={(user) => {
+          setAuthNotice('')
           setCurrentUser(user)
           setWelcomeOpen(user.role === 'CUSTOMER' && user.customerTier === 'NEW')
         }}

@@ -33,8 +33,8 @@ public class AdminUserService {
     // Kiểm tra tài khoản mới trước khi ghi thông tin đăng nhập.
     @Transactional
     public UserSummaryResponse createUser(CreateUserRequest request) {
-        if (request.username() == null || request.username().trim().length() < 4) {
-            throw new IllegalArgumentException("Tên đăng nhập phải có ít nhất 4 ký tự");
+        if (request.username() == null || !request.username().trim().matches("[A-Za-z0-9_.]{4,50}")) {
+            throw new IllegalArgumentException("Tên đăng nhập 4–50 ký tự, chỉ gồm chữ không dấu, số, dấu _ hoặc dấu chấm");
         }
         if (request.password() == null || request.password().trim().length() < 6) {
             throw new IllegalArgumentException("Mật khẩu tối thiểu phải từ 6 ký tự");

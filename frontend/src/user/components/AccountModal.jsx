@@ -257,7 +257,7 @@ export default function AccountModal({ user, onClose, onUserUpdate }) {
   const avatarLetter = (user.fullName || user.username || 'U').charAt(0).toUpperCase()
 
   return (
-    <div className="account-modal-overlay" role="dialog" aria-modal="true" onClick={onClose}>
+    <div className="account-modal-overlay" role="dialog" aria-modal="true">
       <div className="account-modal-card" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="account-modal-header">

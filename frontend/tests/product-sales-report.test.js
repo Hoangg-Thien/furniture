@@ -1,7 +1,7 @@
 // Kiểm tra nhãn cột, trục biểu đồ và file Excel của bảng Top 5 (phần gom số liệu đã chuyển sang backend).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chartTicks, formatDong, productSalesWorkbook, salesColumns, salesYearRange } from '../src/admin/productSalesReport.js'
+import { chartTicks, formatDong, productSalesRows, salesColumns, salesYearRange } from '../src/admin/productSalesReport.js'
 
 test('month, quarter and year modes build matching columns', () => {
   assert.equal(salesColumns('month', 2026).length, 12)
@@ -17,8 +17,7 @@ test('axis ticks and money format', () => {
   assert.equal(formatDong(750000), '750.000đ')
 })
 
-test('excel export escapes product names', () => {
-  const xml = productSalesWorkbook([{ productName: 'Bàn & <Ghế>', totalQuantity: 2, revenues: [1, 2], totalRevenue: 3 }], ['Q1', 'Q2'], 'Top 5')
-  assert.match(xml, /Bàn &amp; &lt;Ghế&gt;/)
-  assert.match(xml, /<Data ss:Type="Number">3<\/Data>/)
+test('excel rows keep header, columns and numeric totals', () => {
+  const rows = productSalesRows([{ productName: 'Bàn & <Ghế>', totalQuantity: 2, revenues: [1, 2], totalRevenue: 3 }], ['Q1', 'Q2'], 'Top 5')
+  assert.deepEqual(rows, [['Top 5'], ['STT', 'Sản phẩm', 'Đã bán', 'Q1', 'Q2', 'Tổng cộng'], [1, 'Bàn & <Ghế>', 2, 1, 2, 3]])
 })

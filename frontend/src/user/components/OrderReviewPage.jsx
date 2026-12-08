@@ -125,16 +125,18 @@ function OrderSummary({
   // Phân tích và tìm voucher tối ưu nhất
   const optimalAnalysis = useMemo(() => {
     if (!Array.isArray(availableVouchers) || availableVouchers.length === 0 || rawSubtotal <= 0) {
-      return { bestEligible: null, nextEligible: null, eligibleCount: 0 }
+      return { bestEligible: null, nextEligible: null, eligibleCount: 0, savingsById: {} }
     }
 
+    // Backend cho voucher THAY THẾ ưu đãi sản phẩm, nên "tiết kiệm" = tổng khi không dùng voucher − tổng khi dùng voucher.
+    const baseTotal = voucherChoices?.productPrice?.quote?.totalAmount
     const evaluated = availableVouchers.map((v) => {
       const choice = voucherChoices?.[v.id]
       const minAmt = Number(v.minimum_amount || 0)
       const isEligible = choice ? Boolean(choice.quote) : rawSubtotal >= minAmt
-      const savings = isEligible
-        ? Number(choice?.quote?.voucherDiscountAmount ?? calculateVoucherDiscount(v, rawSubtotal))
-        : 0
+      const savings = !isEligible ? 0
+        : choice?.quote && baseTotal != null ? baseTotal - choice.quote.totalAmount
+          : Number(choice?.quote?.voucherDiscountAmount ?? calculateVoucherDiscount(v, rawSubtotal))
       const missing = isEligible ? 0 : Math.max(0, minAmt - rawSubtotal)
       return { ...v, isEligible, savings, missing }
     })
@@ -151,23 +153,23 @@ function OrderSummary({
       bestEligible: eligible[0] || null,
       nextEligible: ineligible[0] || null,
       eligibleCount: eligible.length,
+      savingsById: Object.fromEntries(evaluated.map((v) => [v.id, v.savings])),
     }
   }, [availableVouchers, voucherChoices, rawSubtotal])
 
-  const { bestEligible, nextEligible } = optimalAnalysis
+  const { bestEligible, nextEligible, savingsById } = optimalAnalysis
+  // Tiết kiệm của mã đang dùng, cùng thước đo với bestEligible.savings.
+  const appliedSavings = appliedVoucher ? (savingsById[appliedVoucher.id] ?? voucherDiscountAmount) : 0
 
   const isAppliedBest = useMemo(() => {
     if (!appliedVoucher || !bestEligible) return false
-    return (
-      appliedVoucher.code === bestEligible.code ||
-      voucherDiscountAmount >= Number(bestEligible.savings || 0)
-    )
-  }, [appliedVoucher, bestEligible, voucherDiscountAmount])
+    return appliedVoucher.code === bestEligible.code || appliedSavings >= Number(bestEligible.savings || 0)
+  }, [appliedVoucher, bestEligible, appliedSavings])
 
   const hasBetterVoucher = useMemo(() => {
     if (!appliedVoucher || !bestEligible || appliedVoucher.code === bestEligible.code) return false
-    return Number(bestEligible.savings || 0) > voucherDiscountAmount
-  }, [appliedVoucher, bestEligible, voucherDiscountAmount])
+    return Number(bestEligible.savings || 0) > appliedSavings
+  }, [appliedVoucher, bestEligible, appliedSavings])
 
   const eligibleVouchers = useMemo(() => {
     if (!voucherChoices) return availableVouchers.filter(v => Number(v.minimum_amount || 0) <= subtotal)
@@ -179,7 +181,7 @@ function OrderSummary({
     if (!voucherChoices) return availableVouchers.filter(v => Number(v.minimum_amount || 0) > subtotal)
     return availableVouchers.filter(v => voucherChoices[v.id]?.error)
   }, [availableVouchers, voucherChoices, subtotal])
-  const bestVoucher = eligibleVouchers[0] || bestEligible
+  const bestVoucher = bestEligible
 
   return (
     <aside className="order-summary-panel">
@@ -316,7 +318,7 @@ function OrderSummary({
               <span>
                 Mã <strong>{bestEligible.code}</strong> giảm nhiều hơn! Tiết kiệm thêm{' '}
                 <strong className="text-emerald">
-                  +{formatPrice(Math.max(0, Number(bestEligible.savings || 0) - voucherDiscountAmount))}
+                  +{formatPrice(Math.max(0, Number(bestEligible.savings || 0) - appliedSavings))}
                 </strong>
               </span>
             </div>
@@ -400,6 +402,7 @@ function OrderSummary({
         onClose={() => setPickerOpen(false)}
         vouchers={availableVouchers}
         subtotal={subtotal}
+        savingsById={savingsById}
         appliedVoucher={appliedVoucher}
         onApplyVoucher={(code) => {
           onQuickApply(code)
@@ -440,6 +443,7 @@ function OrderSummary({
                           {isBest && <span className="voucher-best-badge">Ưu đãi tốt nhất</span>}
                         </div>
                         <p>Giảm <strong>{formatPrice(voucherChoices[voucher.id]?.quote?.voucherDiscountAmount || 0)}</strong> cho đơn này</p>
+                        {savingsById[voucher.id] < 0 && <p>Voucher thay cho giảm giá sản phẩm: tổng đơn tăng {formatPrice(-savingsById[voucher.id])}</p>}
                         <p>Đơn từ {formatPrice(Number(voucher.minimum_amount || 0))}</p>
                       </div>
                       <button
@@ -606,7 +610,10 @@ export default function OrderReviewPage({
           ...(prev || {}),
           status: order.status,
           approved_at: order.approved_at,
-          shippingInfo: { ...prev?.shippingInfo, address: order.address ?? prev?.shippingInfo?.address },
+          // order.address đã gồm phường/quận/tỉnh: xóa các phần lẻ để không bị ghép lặp khi hiển thị.
+          shippingInfo: order.address
+            ? { ...prev?.shippingInfo, address: order.address, ward: '', district: '', city: '' }
+            : prev?.shippingInfo,
           total_amount: order.total_amount ?? prev?.total_amount,
         }))
       }
@@ -766,7 +773,8 @@ export default function OrderReviewPage({
     const controller = new AbortController()
     setVoucherChoices({})
     setCheckingVouchers(true)
-    const options = currentUser?.customerId && availableVouchers.length ? [null, ...availableVouchers] : availableVouchers
+    // Luôn tính thêm phương án không voucher (null) để chỉ tự gắn voucher khi tổng tiền thật sự giảm.
+    const options = availableVouchers.length ? [null, ...availableVouchers] : []
     Promise.all(options.map(async voucher => {
       const id = voucher?.id ?? 'productPrice'
       try {
@@ -1126,7 +1134,10 @@ export default function OrderReviewPage({
     setOrderSnapshot(currentOrderSnapshot)
     setStep(3)
 
-    // Keep the guest access token out of navigation history.
+    // Keep the guest access token out of navigation history; lưu trong tab để tải lại trang cảm ơn vẫn mở được đơn.
+    if (backendOrder.guestToken) {
+      try { sessionStorage.setItem(`furniture_guest_order:${assignedOrderNumber}`, backendOrder.guestToken) } catch { /* Vẫn còn liên kết để sao chép. */ }
+    }
     const orderUrl = getOrderUrl({ orderNumber: assignedOrderNumber })
     window.history.pushState({ orderId: assignedOrderNumber }, '', orderUrl)
 
@@ -1317,7 +1328,8 @@ export default function OrderReviewPage({
     const currentStatusConfig = statusConfig[activeStatus] || statusConfig.PENDING
 
     return (
-      <div className="order-page-layer" role="dialog" aria-modal="true" aria-label="Xác nhận đơn hàng thành công">
+      // key riêng: React tạo khung mới (cuộn ở đầu trang) thay vì giữ vị trí cuộn của bước xác nhận.
+      <div key="order-success" className="order-page-layer" role="dialog" aria-modal="true" aria-label="Xác nhận đơn hàng thành công">
         <div className="order-page-container order-success-modern-container">
           {/* Header thanh thoát */}
           <header className="order-success-top-header">
@@ -1505,10 +1517,9 @@ export default function OrderReviewPage({
                     <div className="info-detail-row">
                       <span className="info-label">Địa chỉ:</span>
                       <span className="info-val address-text">
-                        {shippingInfo.address || form.address}
-                        {shippingInfo.ward ? `, ${shippingInfo.ward}` : ''}
-                        {shippingInfo.district ? `, ${shippingInfo.district}` : (form.district ? `, ${form.district}` : '')}
-                        {shippingInfo.city ? `, ${shippingInfo.city}` : (form.city ? `, ${form.city}` : '')}
+                        {(shippingInfo.address
+                          ? [shippingInfo.address, shippingInfo.ward, shippingInfo.district, shippingInfo.city]
+                          : [form.address, form.ward, form.district, form.city]).filter(Boolean).join(', ')}
                       </span>
                     </div>
                     <div className="info-detail-row">

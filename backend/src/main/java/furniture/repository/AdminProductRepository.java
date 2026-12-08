@@ -3,6 +3,7 @@ package furniture.repository;
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -99,9 +100,27 @@ public class AdminProductRepository {
         }
     }
 
-    // Lọc trạng thái, tồn, danh mục và từ khóa rồi phân trang kết quả.
+    // Chữ thường có dấu tiếng Việt và chữ không dấu tương ứng, dùng cho TRANSLATE trong SQL.
+    private static final String VI_ACCENTED = "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ";
+    private static final String VI_PLAIN = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd";
+
+    // Biểu thức SQL: chữ thường, bỏ dấu tiếng Việt của một cột.
+    private static String unaccentSql(String column) {
+        return "TRANSLATE(LOWER(COALESCE(" + column + ", '')), '" + VI_ACCENTED + "', '" + VI_PLAIN + "')";
+    }
+
+    // Bỏ dấu từ khóa phía Java cho khớp với unaccentSql: "Sofa Góc Đỏ" → "sofa goc do".
+    static String unaccent(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replace('đ', 'd').replace('Đ', 'D')
+                .toLowerCase();
+    }
+
+    // Lọc trạng thái, tồn, danh mục, khoảng giá và từ khóa (không phân biệt dấu) rồi phân trang kết quả.
     public PageResponse<ProductSummaryDto> searchProducts(
-            Long categoryId, String search, Boolean lowStock, Boolean isActive, int page, int size) {
+            Long categoryId, String search, Boolean lowStock, Boolean isActive,
+            BigDecimal minPrice, BigDecimal maxPrice, int page, int size) {
         page = Math.max(0, page);
         size = Math.max(1, Math.min(size, 100));
         StringBuilder whereClause = new StringBuilder(" WHERE 1=1 ");
@@ -113,10 +132,25 @@ public class AdminProductRepository {
         }
 
         if (search != null && !search.trim().isEmpty()) {
-            whereClause.append(" AND (LOWER(p.name) LIKE LOWER(?) OR (p.description IS NOT NULL AND LOWER(p.description) LIKE LOWER(?))) ");
-            String pattern = "%" + search.trim() + "%";
-            params.add(pattern);
-            params.add(pattern);
+            // SKU, chất liệu, kích thước nằm ở bảng chi tiết nên tìm bằng EXISTS (không nhân bản dòng sản phẩm).
+            whereClause.append(" AND (" + unaccentSql("p.name") + " LIKE ?"
+                    + " OR " + unaccentSql("p.description") + " LIKE ?"
+                    + " OR EXISTS (SELECT 1 FROM public.product_details d WHERE d.product_id = p.id"
+                    + " AND (" + unaccentSql("d.sku") + " LIKE ?"
+                    + " OR " + unaccentSql("d.material") + " LIKE ?"
+                    + " OR " + unaccentSql("d.dimensions") + " LIKE ?))) ");
+            String pattern = "%" + unaccent(search.trim()) + "%";
+            for (int i = 0; i < 5; i++) params.add(pattern);
+        }
+
+        if (minPrice != null) {
+            whereClause.append(" AND p.selling_price >= ? ");
+            params.add(minPrice);
+        }
+
+        if (maxPrice != null) {
+            whereClause.append(" AND p.selling_price <= ? ");
+            params.add(maxPrice);
         }
 
         if (Boolean.TRUE.equals(lowStock)) {

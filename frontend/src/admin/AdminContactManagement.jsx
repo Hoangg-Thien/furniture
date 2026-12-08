@@ -329,7 +329,7 @@ export default function AdminContactManagement({ notificationTarget }) {
 
       {/* Modal chi tiết & xử lý yêu cầu liên hệ */}
       {selectedContact && (
-        <div className="admin-modal-overlay" onClick={() => { if (!saving) setSelectedContact(null) }}>
+        <div className="admin-modal-overlay">
           <div
             className="admin-modal-card"
             role="dialog"

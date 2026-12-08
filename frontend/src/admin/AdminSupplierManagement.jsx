@@ -189,7 +189,7 @@ export default function AdminSupplierManagement({ currentUser }) {
         throw new Error(`Lỗi tải danh sách nhà cung cấp (mã lỗi ${res.status})`)
       }
       const data = await res.json()
-      setSuppliers(data || [])
+      setSuppliers(Array.isArray(data) ? data : [])
     } catch (err) {
       console.error(err)
       setError(adminErrorMessage(err, 'Không thể kết nối đến máy chủ.'))
@@ -202,11 +202,19 @@ export default function AdminSupplierManagement({ currentUser }) {
   const fetchProductsForReceipt = async () => {
     try {
       const baseUrl = getApiBaseUrl()
-      const res = await fetch(`${baseUrl}/api/admin/products?pageSize=100`, { headers: getApiHeaders() })
-      if (res.ok) {
+      // Backend trả tối đa 100 sản phẩm mỗi trang, nên tải lần lượt tới trang cuối.
+      const products = []
+      let page = 0
+      let totalPages = 1
+      do {
+        const res = await fetch(`${baseUrl}/api/admin/products?size=100&page=${page}`, { headers: getApiHeaders() })
+        if (!res.ok) return
         const data = await res.json()
-        setAvailableProducts(data?.content || [])
-      }
+        products.push(...(data?.content || []))
+        totalPages = data?.totalPages || 1
+        page++
+      } while (page < totalPages)
+      setAvailableProducts(products)
     } catch (err) {
       console.error('Lỗi nạp danh sách sản phẩm:', err)
     }
@@ -635,7 +643,7 @@ export default function AdminSupplierManagement({ currentUser }) {
             onClick={handleOpenCreateSupplier}
           >
             <Plus size={16} />
-            <span>+ Thêm Nhà Cung Cấp</span>
+            <span>Thêm Nhà Cung Cấp</span>
           </button>
         </div>
       </div>
@@ -1040,7 +1048,7 @@ export default function AdminSupplierManagement({ currentUser }) {
 
       {/* MODAL 1: Thêm / Sửa Nhà Cung Cấp */}
       {showSupplierModal && (
-        <div className="admin-modal-backdrop" onClick={() => setShowSupplierModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card" style={{ maxWidth: '540px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1152,7 +1160,7 @@ export default function AdminSupplierManagement({ currentUser }) {
 
       {/* MODAL 2: Lịch Sử Nhập Hàng Theo Nhà Cung Cấp */}
       {showReceiptsModal && activeSupplier && (
-        <div className="admin-modal-backdrop" onClick={() => setShowReceiptsModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card" style={{ maxWidth: '850px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1445,7 +1453,7 @@ export default function AdminSupplierManagement({ currentUser }) {
 
       {/* MODAL 3: Lập Phiếu Nhập Kho Mới */}
       {showCreateReceiptModal && activeSupplier && (
-        <div className="admin-modal-backdrop" onClick={() => setShowCreateReceiptModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card" style={{ maxWidth: '820px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

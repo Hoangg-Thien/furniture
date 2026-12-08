@@ -3,6 +3,7 @@ import { adminErrorMessage } from './adminDisplay'
 import {
   FolderTree,
   FolderPlus,
+  Plus,
   Search,
   RefreshCw,
   Edit2,
@@ -69,7 +70,7 @@ export default function AdminCategoryManagement() {
         throw new Error(`Lỗi máy chủ (${res.status}): Không thể tải danh sách loại nội thất`)
       }
       const data = await res.json()
-      setCategories(data || [])
+      setCategories(Array.isArray(data) ? data : [])
     } catch (err) {
       setError(adminErrorMessage(err, 'Lỗi kết nối máy chủ'))
     } finally {
@@ -305,9 +306,9 @@ export default function AdminCategoryManagement() {
         </div>
 
         <div className="admin-header-actions">
-          <button className="admin-btn admin-btn-primary" onClick={openCreateModal}>
-            <FolderPlus size={16} />
-            <span>Thêm loại nội thất</span>
+          <button type="button" className="admin-btn admin-btn-accent" onClick={openCreateModal}>
+            <Plus size={16} />
+            <span>Thêm Loại Nội Thất</span>
           </button>
         </div>
       </header>
@@ -586,7 +587,7 @@ export default function AdminCategoryManagement() {
           MODAL 1: THÊM MỚI / CHỈNH SỬA LOẠI NỘI THẤT
           ==================================================================== */}
       {showModal && (
-        <div className="admin-modal-backdrop" onClick={() => !submitting && setShowModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card" role="dialog" aria-modal="true" aria-labelledby="category-form-title" aria-busy={submitting} style={{ maxWidth: '520px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

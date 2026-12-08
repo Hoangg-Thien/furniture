@@ -795,6 +795,10 @@
   opacity: 1;
   transform: translateY(0);
 }
+/* Màn cảm ứng (máy tính bảng, điện thoại) không có rê chuột: luôn hiện nút Thêm vào giỏ. */
+@media (hover: none) {
+  .quick-add { opacity: 1; transform: none; }
+}
 .quick-add:hover {
   background: var(--coral);
   box-shadow: 0 4px 14px rgba(201, 108, 78, 0.35);

@@ -288,7 +288,7 @@ export default function AdminCustomerManagement({ currentUser }) {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.setAttribute('href', url)
-      link.setAttribute('download', `danh_sach_khach_hang_${new Date().toISOString().slice(0, 10)}.csv`)
+      link.setAttribute('download', `danh_sach_khach_hang_${new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)}.csv`)
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
@@ -680,7 +680,7 @@ export default function AdminCustomerManagement({ currentUser }) {
           DRAWER / MODAL: HỒ SƠ CHI TIẾT KHÁCH HÀNG (CUSTOMER PROFILE DRAWER)
           ==================================================================== */}
       {selectedCustomer && (
-        <div className="admin-modal-backdrop" onClick={closeCustomerProfile}>
+        <div className="admin-modal-backdrop">
           <div
             className="customer-drawer-card"
             onClick={(e) => e.stopPropagation()}

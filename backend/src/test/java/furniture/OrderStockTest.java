@@ -112,6 +112,23 @@ class OrderStockTest {
     }
 
     @Test
+    void onlyCashOnDeliveryOrdersAreAccepted() {
+        var request = new CreateOrderRequest(1L, 1L, "Receiver", "0901234567", "Street", null, "District", "City",
+                BigDecimal.ONE, null, BigDecimal.ZERO, List.of(item(1, 1)), "BANK_TRANSFER");
+        var error = assertThrows(IllegalArgumentException.class, () -> transaction.execute(tx -> orders.createOrder(request)));
+        assertTrue(error.getMessage().contains("COD"));
+        assertEquals(10, stock(1));
+    }
+
+    @Test
+    void outOfStockMessageNamesTheProduct() {
+        var request = new CreateOrderRequest(1L, 1L, "Receiver", "0901234567", "Street", null, "District", "City",
+                BigDecimal.ONE, null, BigDecimal.ZERO, List.of(item(2, 2)));
+        var error = assertThrows(IllegalArgumentException.class, () -> transaction.execute(tx -> orders.createOrder(request)));
+        assertTrue(error.getMessage().startsWith("Sản phẩm \"Chair\" không đủ tồn kho"), error.getMessage());
+    }
+
+    @Test
     void orderingForSomeoneElseDoesNotChangeTheAccountProfile() {
         var request = new CreateOrderRequest(1L, 1L, "Gift recipient", "0912345678", "Gift street", null, "District",
                 "City",

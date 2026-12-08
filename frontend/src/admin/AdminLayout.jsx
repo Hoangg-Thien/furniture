@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { Component, useState, useEffect } from 'react'
 import { adminErrorMessage } from './adminDisplay'
 import AdminSidebar from './AdminSidebar'
 import AdminNavbar from './AdminNavbar'
@@ -18,6 +18,22 @@ import AdminModulePlaceholder from './AdminModulePlaceholder'
 import AdminToastContainer from './AdminToastContainer'
 import AdminGlobalSearchModal from './AdminGlobalSearchModal'
 import './admin.css'
+
+// Lỗi khi vẽ một trang quản trị chỉ thay trang đó bằng thông báo, không làm trắng cả khu admin.
+class AdminErrorBoundary extends Component {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(error) { console.error(error) }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <div className="modal-alert-error" role="alert">
+        Trang này gặp lỗi khi hiển thị dữ liệu. Vui lòng tải lại trang hoặc chọn mục khác.{' '}
+        <button type="button" className="btn-admin btn-admin-secondary" onClick={() => window.location.reload()}>Tải lại</button>
+      </div>
+    )
+  }
+}
 import './admin-modern.css'
 import './AdminCategoryManagement.css'
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
@@ -27,6 +43,8 @@ import { canAccessModule, defaultAdminModule } from '../lib/adminPermissions'
 import { ShieldAlert } from 'lucide-react'
 
 // Kiểm tra lại phiên trước khi mở không gian quản trị.
+const SESSION_EXPIRED = 'Phiên đăng nhập đã hết hạn hoặc tài khoản đã bị khóa. Vui lòng đăng nhập lại.'
+
 export default function AdminLayout({ currentUser: storedUser, onLogout, onBackToStore }) {
   const [verifiedUser, setVerifiedUser] = useState(null)
   const [sessionError, setSessionError] = useState('')
@@ -37,7 +55,7 @@ export default function AdminLayout({ currentUser: storedUser, onLogout, onBackT
     async function refresh() {
       try {
         const response = await fetch(`${getApiBaseUrl()}/api/auth/admin/session`, { headers: getApiHeaders(), signal: controller.signal })
-        if (response.status === 401) { onLogout(); return }
+        if (response.status === 401) { onLogout(SESSION_EXPIRED); return }
         if (!response.ok) throw new Error('Không thể kiểm tra quyền truy cập. Vui lòng thử lại.')
         const identity = await response.json()
         if (controller.signal.aborted) return
@@ -51,11 +69,12 @@ export default function AdminLayout({ currentUser: storedUser, onLogout, onBackT
     }
     refresh()
     window.addEventListener('focus', refresh)
-    window.addEventListener('admin-session-expired', onLogout)
+    const expire = () => onLogout(SESSION_EXPIRED)
+    window.addEventListener('admin-session-expired', expire)
     return () => {
       controller.abort()
       window.removeEventListener('focus', refresh)
-      window.removeEventListener('admin-session-expired', onLogout)
+      window.removeEventListener('admin-session-expired', expire)
     }
   }, [storedUser.accessToken, attempt])
   if (!verifiedUser || sessionError) return <div className="admin-shell"><div className="admin-card" role={sessionError ? 'alert' : 'status'} style={{ margin: 24 }}>
@@ -95,6 +114,18 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
   const role = currentUser.role
   const isStaff = role === 'STAFF'
   const defaultModule = defaultAdminModule(currentUser)
+
+  // Esc đóng hộp thoại trên cùng bằng nút X của nó (form không đóng khi lỡ bấm ra ngoài; nút X tự khóa lúc đang lưu).
+  useEffect(() => {
+    const closeTopModal = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const backdrops = document.querySelectorAll('.admin-modal-backdrop')
+      const top = backdrops[backdrops.length - 1]
+      ;(top?.querySelector('.modal-close-btn') || top)?.click()
+    }
+    document.addEventListener('keydown', closeTopModal)
+    return () => document.removeEventListener('keydown', closeTopModal)
+  }, [])
 
   // Đọc module từ URL hoặc chọn mục mở đầu theo phiên.
   const getInitialModule = () => {
@@ -211,6 +242,7 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
 
         {/* Dynamic Content */}
         <main className="admin-content-body">
+          <AdminErrorBoundary key={activeModule}>
           {activeModule === 'dashboard' ? (
             isStaff ? (
               <AccessDeniedView onGoBack={() => handleSelectModule('orders')} />
@@ -262,6 +294,7 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
           ) : (
             <AdminModulePlaceholder moduleId={activeModule} />
           )}
+          </AdminErrorBoundary>
         </main>
 
         {/* Admin Footer */}

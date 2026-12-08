@@ -180,7 +180,7 @@ export default function ProductImportModal({ categories, onClose, onImported }) 
   const canSubmit = rows.length > 0 && summary.valid > 0 && (skipInvalid || summary.error === 0) && !submitting && !parsing
 
   return (
-    <div className="admin-modal-backdrop" onClick={onClose}>
+    <div className="admin-modal-backdrop">
       <div
         className="admin-modal-card large"
         style={{ maxWidth: '1040px', width: '94vw' }}

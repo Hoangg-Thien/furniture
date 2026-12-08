@@ -34,13 +34,8 @@ public class ProductController {
     // GET /api/products — Trả danh sách sản phẩm theo phạm vi truy vấn của màn hình.
     @GetMapping
     public ResponseEntity<?> getProducts() {
-        try {
-            List<ProductResponse> products = productService.getAllProducts();
-            return ResponseEntity.ok(products);
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(500).body(Map.of("error", e.getMessage(), "type", e.getClass().getName()));
-        }
+        List<ProductResponse> products = productService.getAllProducts();
+        return ResponseEntity.ok(products);
     }
 }
 

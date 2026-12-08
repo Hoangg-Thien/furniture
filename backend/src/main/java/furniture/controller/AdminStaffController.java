@@ -43,15 +43,9 @@ public class AdminStaffController {
             @RequestParam(required = false) Boolean isActive,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        try {
-            String kw = (search != null && !search.trim().isEmpty()) ? search : keyword;
-            PageResponse<StaffSummaryDto> result = adminStaffService.searchStaff(kw, isActive, page, size);
-            return ResponseEntity.ok(result);
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi tải danh sách nhân viên: " + ex.getMessage()));
-        }
+        String kw = (search != null && !search.trim().isEmpty()) ? search : keyword;
+        PageResponse<StaffSummaryDto> result = adminStaffService.searchStaff(kw, isActive, page, size);
+        return ResponseEntity.ok(result);
     }
 
     // POST /api/admin/staff — Tạo tài khoản với vai trò nhân viên cùng hồ sơ công việc tương ứng.
@@ -62,10 +56,6 @@ public class AdminStaffController {
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi khởi tạo nhân viên: " + ex.getMessage()));
         }
     }
 
@@ -79,10 +69,6 @@ public class AdminStaffController {
             return ResponseEntity.ok(Map.of("message", "Cập nhật hồ sơ nhân viên thành công!"));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi cập nhật nhân viên: " + ex.getMessage()));
         }
     }
 
@@ -99,10 +85,6 @@ public class AdminStaffController {
                     "isActive", newStatus));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi cập nhật quyền truy cập: " + ex.getMessage()));
         }
     }
 }

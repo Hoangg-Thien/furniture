@@ -32,6 +32,7 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { canProcessOrders } from '../lib/adminPermissions'
 import { productImageUrl } from '../lib/productImages'
+import AdminConfirmModal from './AdminConfirmModal'
 
 // Tra cứu và xử lý đơn qua các API quản trị.
 export default function AdminOrderManagement({ currentUser, notificationTarget }) {
@@ -92,6 +93,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
 
   // Complete Order confirmation
   const [submittingComplete, setSubmittingComplete] = useState(false)
+  const [deliveryConfirm, setDeliveryConfirm] = useState(null)
 
   // Currency format
   const formatCurrency = (val) => {
@@ -123,7 +125,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
       const res = await fetch(`${baseUrl}/api/admin/orders/counts`, { headers: getApiHeaders() })
       if (res.ok) {
         const data = await res.json()
-        setStatusCounts(data)
+        setStatusCounts(prev => ({ ...prev, ...data }))
       }
     } catch (err) {
       console.error('Lỗi nạp số lượng đơn hàng:', err)
@@ -189,7 +191,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
       }
       const data = await res.json()
       if (requestId !== latestOrderRequest.current) return
-      setOrders(data?.content || [])
+      setOrders(Array.isArray(data?.content) ? data.content : [])
       setTotalPages(data?.totalPages || 1)
       setTotalElements(data?.totalElements || 0)
       setPage(data?.page || 0)
@@ -331,10 +333,9 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
   }
 
   // Complete Order
-  const handleDeliveryAction = async (orderId, shipping = false) => {
-    if (!window.confirm(shipping ? `Bắt đầu vận chuyển đơn hàng #${orderId}?` : `Xác nhận đơn #${orderId} đã giao thành công và đã thu đủ tiền COD? Hệ thống sẽ ghi nhận hóa đơn theo đúng tổng tiền đã đặt.`)) {
-      return
-    }
+  const handleDeliveryAction = (orderId, shipping = false) => setDeliveryConfirm({ orderId, shipping })
+
+  const runDeliveryAction = async ({ orderId, shipping }) => {
     setSubmittingComplete(true)
     try {
       const baseUrl = getApiBaseUrl()
@@ -354,6 +355,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
       showToast(adminErrorMessage(err), 'error')
     } finally {
       setSubmittingComplete(false)
+      setDeliveryConfirm(null)
     }
   }
 
@@ -617,7 +619,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
         )}
 
         <div className="admin-table-container" style={{ border: 'none' }}>
-          <table className="admin-table">
+          <table className="admin-table admin-table-sticky-actions">
             <thead>
               <tr>
                 <th style={{ width: '85px', textAlign: 'center', whiteSpace: 'nowrap' }}>Mã Đơn</th>
@@ -1065,7 +1067,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
 
       {/* MODAL 2: Duyệt Đơn & Gán Nhân Viên */}
       {showConfirmModal && orderToConfirm && (
-        <div className="admin-modal-backdrop" onClick={() => setShowConfirmModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card" style={{ maxWidth: '500px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -1169,7 +1171,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
 
       {/* MODAL 3: Hủy Đơn Hàng (Hoàn kho & voucher) */}
       {showCancelModal && orderToCancel && (
-        <div className="admin-modal-backdrop" onClick={() => setShowCancelModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card" style={{ maxWidth: '480px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header" style={{ borderBottomColor: '#FECACA' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -1238,6 +1240,19 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
           </div>
         </div>
       )}
+
+      <AdminConfirmModal
+        isOpen={!!deliveryConfirm}
+        title={deliveryConfirm?.shipping ? 'Bắt đầu vận chuyển' : 'Xác nhận giao lắp thành công'}
+        message={deliveryConfirm?.shipping
+          ? `Bắt đầu vận chuyển đơn hàng #${deliveryConfirm.orderId}?`
+          : `Xác nhận đơn #${deliveryConfirm?.orderId} đã giao thành công và đã thu đủ tiền COD? Hệ thống sẽ ghi nhận hóa đơn theo đúng tổng tiền đã đặt.`}
+        confirmText={deliveryConfirm?.shipping ? 'Bắt đầu vận chuyển' : 'Xác nhận hoàn tất'}
+        isDanger={false}
+        isLoading={submittingComplete}
+        onConfirm={() => runDeliveryAction(deliveryConfirm)}
+        onCancel={() => !submittingComplete && setDeliveryConfirm(null)}
+      />
     </div>
   )
 }

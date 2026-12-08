@@ -6,10 +6,10 @@ import { getAllProvinces, VIETNAM_LOCATIONS } from '../lib/vietnamLocations'
 const provinces = getAllProvinces()
 
 // Chứa form đăng nhập và đăng ký dùng cho tài khoản khách.
-export default function AuthModal({ onClose, onAuthSuccess }) {
+export default function AuthModal({ onClose, onAuthSuccess, notice = '' }) {
   const [mode, setMode] = useState('login') // 'login' | 'register'
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(notice)
   const [success, setSuccess] = useState('')
 
   // Form states
@@ -120,7 +120,7 @@ export default function AuthModal({ onClose, onAuthSuccess }) {
   }
 
   return (
-    <div className="auth-modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="auth-modal-overlay" role="dialog" aria-modal="true">
       <div className="auth-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="auth-modal-header">
           <div className="auth-modal-tabs">

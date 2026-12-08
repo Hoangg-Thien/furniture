@@ -33,6 +33,10 @@ import furniture.model.admin.product.ProductAuditDto;
 @Service
 public class AdminProductService {
 
+    // Giới hạn nghiệp vụ, thấp hơn nhiều so với NUMERIC(15,2) để tổng đơn/hóa đơn cũng không tràn.
+    static final BigDecimal MAX_PRICE = new BigDecimal("10000000000");
+    static final int MAX_QUANTITY = 1_000_000;
+
     private final AdminProductRepository adminProductRepository;
     private final AdminCategoryRepository adminCategoryRepository;
     private final FileStorageService fileStorageService;
@@ -51,8 +55,12 @@ public class AdminProductService {
 
     // Chuyển bộ lọc sản phẩm sang truy vấn phân trang.
     public PageResponse<ProductSummaryDto> searchProducts(
-            Long categoryId, String search, Boolean lowStock, Boolean isActive, int page, int size) {
-        return adminProductRepository.searchProducts(categoryId, search, lowStock, isActive, page, size);
+            Long categoryId, String search, Boolean lowStock, Boolean isActive,
+            BigDecimal minPrice, BigDecimal maxPrice, int page, int size) {
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new IllegalArgumentException("Giá từ không được lớn hơn giá đến");
+        }
+        return adminProductRepository.searchProducts(categoryId, search, lowStock, isActive, minPrice, maxPrice, page, size);
     }
 
     // Đọc dữ liệu chi tiết để hiển thị hoặc làm đầu vào cho thao tác quản trị.
@@ -392,14 +400,22 @@ public class AdminProductService {
         if (req.name() == null || req.name().trim().isEmpty()) {
             throw new IllegalArgumentException("Tên sản phẩm không được để trống");
         }
+        if (req.name().trim().length() > 200) {
+            throw new IllegalArgumentException("Tên sản phẩm không được vượt quá 200 ký tự");
+        }
+        if (req.unit() != null && req.unit().trim().length() > 50) {
+            throw new IllegalArgumentException("Đơn vị tính không được vượt quá 50 ký tự");
+        }
         if (req.categoryId() == null) {
             throw new IllegalArgumentException("Vui lòng chọn loại nội thất cho sản phẩm");
         }
-        if (req.sellingPrice() == null || req.sellingPrice().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("Giá bán niêm yết phải lớn hơn hoặc bằng 0");
+        if (req.sellingPrice() == null || req.sellingPrice().signum() <= 0
+                || req.sellingPrice().stripTrailingZeros().scale() > 0
+                || req.sellingPrice().compareTo(MAX_PRICE) > 0) {
+            throw new IllegalArgumentException("Giá bán phải là số nguyên VNĐ từ 1 đến 10.000.000.000");
         }
-        if (req.quantity() == null || req.quantity() < 0) {
-            throw new IllegalArgumentException("Số lượng tồn kho không được âm");
+        if (req.quantity() == null || req.quantity() < 0 || req.quantity() > MAX_QUANTITY) {
+            throw new IllegalArgumentException("Số lượng tồn kho phải từ 0 đến 1.000.000");
         }
     }
 }

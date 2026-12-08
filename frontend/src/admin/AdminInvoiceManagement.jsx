@@ -231,9 +231,9 @@ export default function AdminInvoiceManagement({ currentUser }) {
       })
       if (!res.ok) throw new Error('Không thể tải danh sách hóa đơn!')
       const data = await res.json()
-      setInvoices(data.content || [])
-      setTotalPages(data.totalPages || 1)
-      setTotalElements(data.totalElements || 0)
+      setInvoices(Array.isArray(data?.content) ? data.content : [])
+      setTotalPages(data?.totalPages || 1)
+      setTotalElements(data?.totalElements || 0)
     } catch (err) {
       setError(adminErrorMessage(err))
     } finally {
@@ -250,7 +250,7 @@ export default function AdminInvoiceManagement({ currentUser }) {
       })
       if (res.ok) {
         const data = await res.json()
-        setStats(data)
+        setStats(prev => ({ ...prev, ...data }))
       }
     } catch (err) {
       console.error('Lỗi tải thống kê hóa đơn:', err)
@@ -534,7 +534,7 @@ export default function AdminInvoiceManagement({ currentUser }) {
             }}
           >
             <Plus size={16} />
-            <span>+ Lập Hóa Đơn Mới</span>
+            <span>Lập Hóa Đơn Mới</span>
           </button>
         </div>
       </div>

@@ -11,7 +11,6 @@
 .admin-category-management .category-header > div:first-child { min-width: 0; flex: 1; }
 .admin-category-management .admin-page-title { font-size: clamp(23px, 2.1vw, 30px); letter-spacing: normal; font-weight: 600; }
 .admin-category-management .admin-page-desc { max-width: 650px; margin: 9px 0 0; font-size: 13px; line-height: 1.65; color: var(--category-muted); }
-.admin-category-management .admin-header-actions .admin-btn { min-height: 42px; padding: 11px 17px; border-radius: var(--admin-radius); white-space: nowrap; box-shadow: none; }
 .admin-category-management .admin-btn:active { transform: translateY(1px); }
 .admin-category-management .admin-btn-secondary { border: 1px solid var(--category-line); background: #fff; color: #45534b; }
 .admin-category-management .category-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 26px; }

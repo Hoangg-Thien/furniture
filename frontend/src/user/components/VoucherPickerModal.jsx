@@ -42,6 +42,7 @@ export default function VoucherPickerModal({
   subtotal = 0,
   appliedVoucher = null,
   onApplyVoucher,
+  savingsById = null, // tiết kiệm thật theo báo giá backend; không có thì ước tính bằng % voucher
 }) {
   const [search, setSearch] = useState('')
   const [tab, setTab] = useState('ALL') // 'ALL' | 'ELIGIBLE' | 'INELIGIBLE'
@@ -56,7 +57,7 @@ export default function VoucherPickerModal({
     const processed = vouchers.map((v) => {
       const minAmt = Number(v.minimum_amount || 0)
       const isEligible = subtotal >= minAmt
-      const savings = isEligible ? calculateVoucherDiscount(v, subtotal) : 0
+      const savings = !isEligible ? 0 : savingsById?.[v.id] ?? calculateVoucherDiscount(v, subtotal)
       const missing = isEligible ? 0 : Math.max(0, minAmt - subtotal)
       return {
         ...v,
@@ -81,7 +82,7 @@ export default function VoucherPickerModal({
       allVouchers: [...eligible, ...ineligible],
       bestVoucher: best,
     }
-  }, [vouchers, subtotal])
+  }, [vouchers, subtotal, savingsById])
 
   // 2. Lọc theo tìm kiếm và tab
   const filteredVouchers = useMemo(() => {

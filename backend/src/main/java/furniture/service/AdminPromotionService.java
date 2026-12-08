@@ -26,6 +26,8 @@ import furniture.repository.AdminPromotionRepository;
 // Quản lý chương trình, cấu hình ưu đãi và vòng đời voucher.
 @Service
 public class AdminPromotionService {
+    // Giới hạn tiền nghiệp vụ, tránh tràn cột NUMERIC(15,2).
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("10000000000");
 
     private final AdminPromotionRepository promotionRepository;
     private final AdminProductRepository productRepository;
@@ -158,8 +160,9 @@ public class AdminPromotionService {
     public OrderDiscountDto addOrderDiscount(Long programId, CreateOrderDiscountRequest req) {
         ProgramResponse program = getProgramById(programId);
 
-        if (req.minimumAmount() == null || req.minimumAmount().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("Mức đơn hàng tối thiểu phải lớn hơn hoặc bằng 0");
+        if (req.minimumAmount() == null || req.minimumAmount().compareTo(BigDecimal.ZERO) < 0
+                || req.minimumAmount().compareTo(MAX_AMOUNT) > 0) {
+            throw new IllegalArgumentException("Mức đơn hàng tối thiểu phải từ 0 đến 10.000.000.000");
         }
 
         if (req.discountPercent() == null || req.discountPercent().compareTo(BigDecimal.ZERO) <= 0 || req.discountPercent().compareTo(new BigDecimal("100")) > 0) {
@@ -281,16 +284,18 @@ public class AdminPromotionService {
             throw new IllegalArgumentException("% giảm giá voucher phải lớn hơn 0 và không vượt quá 100%");
         }
 
-        if (req.quantity() == null || req.quantity() < 1) {
-            throw new IllegalArgumentException("Số lượng phát hành voucher phải từ 1 trở lên");
+        if (req.quantity() == null || req.quantity() < 1 || req.quantity() > 1_000_000) {
+            throw new IllegalArgumentException("Số lượng phát hành voucher phải từ 1 đến 1.000.000");
         }
 
-        if (req.minimumAmount() != null && req.minimumAmount().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("Giá trị đơn hàng tối thiểu áp dụng voucher phải >= 0");
+        if (req.minimumAmount() != null && (req.minimumAmount().compareTo(BigDecimal.ZERO) < 0
+                || req.minimumAmount().compareTo(MAX_AMOUNT) > 0)) {
+            throw new IllegalArgumentException("Giá trị đơn hàng tối thiểu áp dụng voucher phải từ 0 đến 10.000.000.000");
         }
 
-        if (req.maximumDiscount() != null && req.maximumDiscount().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("Mức giảm tối đa của voucher phải >= 0");
+        if (req.maximumDiscount() != null && (req.maximumDiscount().compareTo(BigDecimal.ZERO) < 0
+                || req.maximumDiscount().compareTo(MAX_AMOUNT) > 0)) {
+            throw new IllegalArgumentException("Mức giảm tối đa của voucher phải từ 0 đến 10.000.000.000");
         }
 
         LocalDateTime start = req.startDate() != null ? req.startDate() : existing == null ? program.startDate() : existing.startDate();
@@ -418,6 +423,9 @@ public class AdminPromotionService {
         }
         if (req.endDate().isBefore(req.startDate())) {
             throw new IllegalArgumentException("Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu!");
+        }
+        if (req.endDate().isAfter(req.startDate().plusYears(5))) {
+            throw new IllegalArgumentException("Chiến dịch không được kéo dài quá 5 năm");
         }
 
         if (req.status() != null && !req.status().trim().isEmpty()) {

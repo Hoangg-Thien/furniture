@@ -159,12 +159,8 @@ public class AdminPromotionController {
     public ResponseEntity<?> deleteProductDiscount(
             @PathVariable Long id,
             @PathVariable Long discountId) {
-        try {
-            adminPromotionService.deleteProductDiscount(discountId);
-            return ResponseEntity.ok(Map.of("message", "Đã gỡ bỏ giảm giá sản phẩm"));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+        adminPromotionService.deleteProductDiscount(discountId);
+        return ResponseEntity.ok(Map.of("message", "Đã gỡ bỏ giảm giá sản phẩm"));
     }
 
     // -------------------------------------------------------------------------
@@ -187,12 +183,8 @@ public class AdminPromotionController {
     public ResponseEntity<?> deleteOrderDiscount(
             @PathVariable Long id,
             @PathVariable Long discountId) {
-        try {
-            adminPromotionService.deleteOrderDiscount(discountId);
-            return ResponseEntity.ok(Map.of("message", "Đã gỡ bỏ chiết khấu bậc đơn hàng"));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+        adminPromotionService.deleteOrderDiscount(discountId);
+        return ResponseEntity.ok(Map.of("message", "Đã gỡ bỏ chiết khấu bậc đơn hàng"));
     }
 
     // -------------------------------------------------------------------------

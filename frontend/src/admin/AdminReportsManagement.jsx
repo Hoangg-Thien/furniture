@@ -6,13 +6,14 @@ import { formatProductUnit } from '../lib/productUnits.js'
 import {
   chartTicks,
   formatDong,
-  productSalesWorkbook,
+  productSalesRows,
   salesColumns,
   salesModes,
   salesYearRange
 } from './productSalesReport.js'
 import {
   FileSpreadsheet,
+  FileText,
   Flame,
   Package,
   PackageX,
@@ -122,17 +123,20 @@ export default function AdminReportsManagement() {
   }, [attempt])
 
   // Xuất bảng Top 5 đang xem ra file Excel, tạo ngay trên trình duyệt.
-  function handleExportExcel() {
+  async function handleExportExcel() {
     const title = `Top 5 sản phẩm theo ${periodName.toLowerCase()} - ${yearLabel}`
-    const blob = new Blob([productSalesWorkbook(topSales, columns, title)], { type: 'application/vnd.ms-excel' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `Top5_san_pham_${salesMode}_${fromYear === toYear ? salesYear : `${fromYear}-${toYear}`}.xls`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    URL.revokeObjectURL(url)
+    const XLSX = await import('xlsx')
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(productSalesRows(topSales, columns, title)), 'Top 5')
+    XLSX.writeFile(workbook, `Top5_san_pham_${salesMode}_${fromYear === toYear ? salesYear : `${fromYear}-${toYear}`}.xlsx`)
+  }
+
+  // Xuất PDF bằng hộp thoại in của trình duyệt (chọn "Lưu dưới dạng PDF"); tiêu đề trang thành tên file gợi ý.
+  function handleExportPdf() {
+    const pageTitle = document.title
+    document.title = `Top5_san_pham_${salesMode}_${fromYear === toYear ? salesYear : `${fromYear}-${toYear}`}`
+    window.print()
+    document.title = pageTitle
   }
 
   // Định dạng tiền tệ VND
@@ -173,11 +177,18 @@ export default function AdminReportsManagement() {
             <h2 className="admin-sales-title" id="sales-title">Thống kê sản phẩm theo {periodName.toLowerCase()}</h2>
             <p className="admin-sales-desc">Top 5 theo số lượng bán • {yearLabel} • Chỉ tính đơn đã giao</p>
           </div>
-          <button type="button" className="admin-sales-export" onClick={handleExportExcel}
-            disabled={salesLoading || !!salesError || topSales.length === 0}>
-            <FileSpreadsheet size={16} />
-            <span>Xuất Excel</span>
-          </button>
+          <div className="admin-sales-exports">
+            <button type="button" className="admin-sales-export" onClick={handleExportExcel}
+              disabled={salesLoading || !!salesError || topSales.length === 0}>
+              <FileSpreadsheet size={16} />
+              <span>Xuất Excel</span>
+            </button>
+            <button type="button" className="admin-sales-export" onClick={handleExportPdf}
+              disabled={salesLoading || !!salesError || topSales.length === 0}>
+              <FileText size={16} />
+              <span>Xuất PDF</span>
+            </button>
+          </div>
         </header>
 
         <div className="admin-sales-toolbar">
@@ -187,9 +198,9 @@ export default function AdminReportsManagement() {
             ))}
           </div>
           <label className="admin-sales-field">
-            <span>Năm</span>
+            <span>{salesMode === 'year' ? 'Giai đoạn' : 'Năm'}</span>
             <select value={salesYear} onChange={event => setSalesYear(Number(event.target.value))}>
-              {Array.from({ length: 6 }, (_, index) => currentYear - index).map(year => <option key={year} value={year}>{year}</option>)}
+              {Array.from({ length: 6 }, (_, index) => currentYear - index).map(year => <option key={year} value={year}>{salesMode === 'year' ? `${year - 4} – ${year}` : year}</option>)}
             </select>
           </label>
           <label className="admin-sales-field">

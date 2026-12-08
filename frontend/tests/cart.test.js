@@ -1,7 +1,7 @@
 // Kiểm tra lưu, đọc, hết hạn và giới hạn tồn của giỏ.
 import assert from 'node:assert/strict'
 import { beforeEach, afterEach, test } from 'node:test'
-import { loadCart, saveCart, loadCartExpiresAt, CART_TIMEOUT_MS, cartStorageKey, readCart, getProductStock, limitCartToStock } from '../src/user/lib/cart.js'
+import { loadCart, saveCart, loadCartExpiresAt, CART_TIMEOUT_MS, cartStorageKey, readCart, getProductStock, limitCartToStock, mergeCartItems } from '../src/user/lib/cart.js'
 
 beforeEach(() => {
   const storage = new Map()
@@ -145,4 +145,11 @@ test('an authenticated cart is only restored for its own account', () => {
   } finally {
     delete globalThis.localStorage
   }
+})
+
+test('guest cart is added onto the saved member cart at login', () => {
+  const member = { 1: 1, 2: 2 }
+  assert.equal(mergeCartItems(member, {}), member)
+  assert.deepEqual(mergeCartItems(member, { 2: 3, 5: 1 }), { 1: 1, 2: 5, 5: 1 })
+  assert.deepEqual(member, { 1: 1, 2: 2 })
 })

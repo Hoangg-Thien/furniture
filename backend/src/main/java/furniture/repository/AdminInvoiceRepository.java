@@ -122,8 +122,9 @@ public class AdminInvoiceRepository {
 
         if (search != null && !search.trim().isEmpty()) {
             String p = "%" + search.trim() + "%";
-            whereClause.append(" AND (LOWER(i.invoice_code) LIKE LOWER(?) OR LOWER(COALESCE(o.recipient_name, c.full_name)) LIKE LOWER(?) OR COALESCE(o.recipient_phone, c.phone) LIKE ?)");
+            whereClause.append(" AND (LOWER(i.invoice_code) LIKE LOWER(?) OR CAST(i.order_id AS TEXT) LIKE ? OR LOWER(COALESCE(o.recipient_name, c.full_name)) LIKE LOWER(?) OR COALESCE(o.recipient_phone, c.phone) LIKE ?)");
             params.add(p);
+            params.add(AdminOrderRepository.orderIdPattern(search));
             params.add(p);
             params.add(p);
         }

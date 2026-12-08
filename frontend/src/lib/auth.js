@@ -1,5 +1,4 @@
 import { getApiBaseUrl } from './apiConfig.js'
-import { clearNotificationState } from './notifications.js'
 
 const SESSION_CUSTOMER_KEY = 'furniture_customer_user'
 const SESSION_ADMIN_KEY = 'furniture_admin_user'
@@ -26,7 +25,6 @@ export function getCurrentUser() {
 
 // Cập nhật thông tin phiên khách trong tab hiện tại.
 export function setCurrentUser(user) {
-  if (!user || user.customerId !== getCurrentUser()?.customerId) clearNotificationState('customer')
   if (user && user.role === 'CUSTOMER') {
     sessionStorage.setItem(SESSION_CUSTOMER_KEY, JSON.stringify(user))
   } else {

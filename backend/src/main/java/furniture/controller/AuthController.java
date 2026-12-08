@@ -45,10 +45,6 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.CREATED).body(response.withAccessToken(sessions.issueToken(response.userId())));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi xử lý đăng ký: " + ex.getMessage()));
         }
     }
 
@@ -64,10 +60,6 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", ex.getMessage()));
         } catch (IllegalStateException ex) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi xử lý đăng nhập: " + ex.getMessage()));
         }
     }
 
@@ -79,10 +71,6 @@ public class AuthController {
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi tải thông tin cá nhân: " + ex.getMessage()));
         }
     }
 
@@ -95,11 +83,8 @@ public class AuthController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         } catch (SecurityException ex) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi cập nhật thông tin: " + ex.getMessage()));
+            // Sai mật khẩu hiện tại là lỗi nhập liệu (400): 401 sẽ khiến frontend coi là hết phiên và đăng xuất khách.
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }
     }
 

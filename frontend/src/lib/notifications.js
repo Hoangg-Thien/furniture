@@ -52,7 +52,7 @@ export function getContactNotifications(contacts, dismissedIds = new Set()) {
   })
 }
 
-// Khôi phục mã thông báo đã đọc theo khóa; khách dùng sessionStorage, admin truyền localStorage để nhớ qua lần đăng nhập sau.
+// Khôi phục mã thông báo đã đọc theo khóa; khách và admin đều truyền localStorage (khóa theo tài khoản) để nhớ qua lần đăng nhập sau.
 export function loadReadNotificationIds(key, storage = globalThis.sessionStorage) {
   try {
     const ids = JSON.parse(storage.getItem(key) || '[]')
@@ -67,15 +67,6 @@ export function saveReadNotificationIds(key, ids, storage = globalThis.sessionSt
   try {
     storage.setItem(key, JSON.stringify([...ids].slice(-500)))
   } catch { /* Unavailable storage must not prevent reading notifications. */ }
-}
-
-// Dọn bộ nhớ thông báo tương ứng khi thay đổi phiên.
-export function clearNotificationState(role) {
-  try {
-    for (const key of Object.keys(sessionStorage)) {
-      if (key.startsWith(`funi_notifications_${role}_`)) sessionStorage.removeItem(key)
-    }
-  } catch { /* Nothing can be read when storage is unavailable. */ }
 }
 
 // Chuẩn hóa thời điểm từ UTC ISO (hoạt động) hoặc LocalDateTime giờ Việt Nam (đơn hàng).

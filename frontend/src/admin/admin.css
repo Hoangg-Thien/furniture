@@ -577,6 +577,18 @@
   background: #F8FAFC;
 }
 
+/* Bảng nhiều cột (Đơn hàng, Sản phẩm): ghim cột Thao tác bên phải để không bị cắt khi bảng phải cuộn ngang. */
+.admin-table-sticky-actions th:last-child,
+.admin-table-sticky-actions td:last-child:not([colspan]) {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--admin-surface);
+  box-shadow: -6px 0 8px -6px rgba(15, 23, 42, 0.18);
+}
+.admin-table-sticky-actions th:last-child,
+.admin-table-sticky-actions tr:hover td:last-child:not([colspan]) { background: #F8FAFC; }
+
 /* Responsive */
 @media (max-width: 1024px) {
   .admin-sidebar {
@@ -3769,6 +3781,59 @@
   cursor: not-allowed;
 }
 
+.admin-sales-exports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Xuất PDF: chỉ in khung Top 5 (tiêu đề, số liệu, bảng đủ cột, biểu đồ có màu) */
+@media print {
+  .admin-reports-view > :not(.admin-sales-panel),
+  .admin-sales-exports,
+  .admin-sales-toolbar {
+    display: none !important;
+  }
+
+  .admin-sales-body {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .admin-reports-view .admin-table-responsive {
+    overflow: visible !important;
+  }
+
+  /* Bảng 12 tháng + tổng cộng: in khổ ngang, chỉ áp cho khung này (hóa đơn vẫn in khổ cũ) */
+  @page sales-report {
+    size: A4 landscape;
+  }
+
+  .admin-sales-panel {
+    page: sales-report;
+  }
+
+  .admin-sales-table {
+    font-size: 10px;
+  }
+
+  .admin-sales-table th,
+  .admin-sales-table td {
+    padding: 6px 6px !important;
+  }
+
+  .admin-sales-chart {
+    padding-left: 0;
+    border-left: 0;
+    break-inside: avoid;
+  }
+
+  .admin-sales-bar,
+  .admin-sales-rank {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 .admin-sales-toolbar {
   display: flex;
   align-items: flex-end;
@@ -3926,15 +3991,20 @@
   inset: 0;
 }
 
+/* Mỗi kỳ chia đều bề ngang; cột tự hẹp lại để 12 tháng × 5 sản phẩm không tràn khỏi khung */
 .admin-sales-group {
   display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
   align-items: flex-end;
   gap: 2px;
   height: 100%;
 }
 
 .admin-sales-bar {
-  width: clamp(4px, 1.4vw, 20px);
+  flex: 0 1 clamp(4px, 1.4vw, 20px);
+  min-width: 1px;
   border-radius: 2px 2px 0 0;
   opacity: .9;
 }
@@ -3947,6 +4017,11 @@
   margin: 8px 0 0 36px;
   font-size: .8rem;
   color: var(--admin-text-muted);
+}
+
+.admin-sales-xlabels span {
+  flex: 1 1 0;
+  text-align: center;
 }
 
 .admin-reports-view .admin-table-responsive {

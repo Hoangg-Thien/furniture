@@ -92,13 +92,20 @@ class AdminProductServiceTest {
         );
         PageResponse<ProductSummaryDto> mockPage = new PageResponse<>(items, 0, 10, 2, 1);
 
-        when(adminProductRepository.searchProducts(null, null, null, null, 0, 10)).thenReturn(mockPage);
+        when(adminProductRepository.searchProducts(null, null, null, null, null, null, 0, 10)).thenReturn(mockPage);
 
-        PageResponse<ProductSummaryDto> result = adminProductService.searchProducts(null, null, null, null, 0, 10);
+        PageResponse<ProductSummaryDto> result = adminProductService.searchProducts(null, null, null, null, null, null, 0, 10);
 
         assertEquals(2, result.content().size());
         assertEquals("Sofa Da Bò Ý", result.content().get(0).name());
         assertEquals(2, result.content().get(1).quantity());
+    }
+
+    @Test
+    @DisplayName("TC01b - Giá từ lớn hơn giá đến thì báo lỗi, không truy vấn")
+    void searchProducts_RejectsInvertedPriceRange() {
+        assertThrows(IllegalArgumentException.class, () -> adminProductService.searchProducts(
+                null, null, null, null, new BigDecimal("500"), new BigDecimal("100"), 0, 10));
     }
 
     @Test
@@ -124,6 +131,18 @@ class AdminProductServiceTest {
         assertEquals(100L, result.id());
         assertEquals("Giường Ngủ Hiện Đại 1m8", result.name());
         verify(adminProductRepository).insertProductImage(100L, "main.jpg", true, 1);
+    }
+
+    @Test
+    @DisplayName("TC02b - Chặn giá 0đ, giá lẻ, giá quá lớn và tên quá 200 ký tự trước khi ghi DB")
+    void createProduct_RejectsInvalidPriceAndLongName() {
+        for (String price : new String[] {"0", "1000.5", "10000000001"}) {
+            SaveProductRequest req = new SaveProductRequest("Kệ", 1L, "Cái", new BigDecimal(price), 1, null, null, true);
+            assertThrows(IllegalArgumentException.class, () -> adminProductService.createProduct(req, 1L), price);
+        }
+        SaveProductRequest longName = new SaveProductRequest("x".repeat(201), 1L, "Cái", new BigDecimal("1000"), 1, null, null, true);
+        assertThrows(IllegalArgumentException.class, () -> adminProductService.createProduct(longName, 1L));
+        verify(adminProductRepository, never()).insertProduct(any());
     }
 
     @Test

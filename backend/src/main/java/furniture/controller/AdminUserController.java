@@ -43,14 +43,8 @@ public class AdminUserController {
             @RequestParam(required = false) Boolean isActive,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        try {
-            PageResponse<UserSummaryResponse> result = adminUserService.searchUsers(keyword, role, isActive, page, size);
-            return ResponseEntity.ok(result);
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi tải danh sách tài khoản: " + ex.getMessage()));
-        }
+        PageResponse<UserSummaryResponse> result = adminUserService.searchUsers(keyword, role, isActive, page, size);
+        return ResponseEntity.ok(result);
     }
 
     // POST /api/admin/users — Kiểm tra tài khoản mới trước khi ghi thông tin đăng nhập.
@@ -61,10 +55,6 @@ public class AdminUserController {
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi tạo tài khoản: " + ex.getMessage()));
         }
     }
 
@@ -80,10 +70,6 @@ public class AdminUserController {
                     "isActive", newStatus));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi thay đổi trạng thái tài khoản: " + ex.getMessage()));
         }
     }
 
@@ -97,10 +83,6 @@ public class AdminUserController {
             return ResponseEntity.ok(Map.of("message", "Đã đặt lại mật khẩu mới cho tài khoản thành công!"));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi đặt lại mật khẩu: " + ex.getMessage()));
         }
     }
 }

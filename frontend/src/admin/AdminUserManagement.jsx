@@ -148,8 +148,8 @@ export default function AdminUserManagement({ currentUser }) {
     e.preventDefault()
     setCreateError('')
 
-    if (!createForm.username || createForm.username.trim().length < 4) {
-      setCreateError('Tên đăng nhập tối thiểu 4 ký tự')
+    if (!/^[a-z0-9_.]{4,50}$/.test(createForm.username.trim())) {
+      setCreateError('Tên đăng nhập 4–50 ký tự, chỉ gồm chữ không dấu, số, dấu _ hoặc dấu chấm')
       return
     }
     if (!createForm.password || createForm.password.trim().length < 6) {
@@ -595,7 +595,7 @@ export default function AdminUserManagement({ currentUser }) {
           MODAL 1: TẠO TÀI KHOẢN MỚI
           ==================================================================== */}
       {showCreateModal && (
-        <div className="admin-modal-backdrop" onClick={() => setShowCreateModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -630,11 +630,11 @@ export default function AdminUserManagement({ currentUser }) {
                     className="form-input"
                     placeholder="VD: staff_hung, admin_phu..."
                     value={createForm.username}
-                    onChange={(e) => setCreateForm({ ...createForm, username: e.target.value.toLowerCase().replace(/\s+/g, '') })}
+                    onChange={(e) => setCreateForm({ ...createForm, username: e.target.value.toLowerCase() })}
                     autoFocus
                     required
                   />
-                  <small className="form-hint">Tối thiểu 4 ký tự, viết liền không dấu, không khoảng trắng.</small>
+                  <small className="form-hint">4–50 ký tự: chữ không dấu, số, dấu _ hoặc dấu chấm; không khoảng trắng.</small>
                 </div>
 
                 <div className="form-group">
@@ -745,7 +745,7 @@ export default function AdminUserManagement({ currentUser }) {
           MODAL 2: RESET PASSWORD CHO USER
           ==================================================================== */}
       {showResetModal && activeUser && (
-        <div className="admin-modal-backdrop" onClick={() => setShowResetModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

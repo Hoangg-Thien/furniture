@@ -14,14 +14,16 @@ export default function NotificationsMenu({ customerId, onLogin, onOpenOrder, on
   const storageKey = `funi_notifications_customer_${customerId}`
   // shortcut: dismissals stay in this browser, use server storage when cross-device sync is needed.
   const dismissedStorageKey = `${storageKey}_dismissed`
+  // Giống admin: lưu theo từng tài khoản trong localStorage để đăng xuất rồi vào lại vẫn nhớ đã đọc/đã xóa.
+  const storage = globalThis.localStorage
   const [open, setOpen] = useState(false)
   const [refreshVersion, setRefreshVersion] = useState(0)
   const [orders, setOrders] = useState([])
   const [contacts, setContacts] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
-  const [readIds, setReadIds] = useState(() => loadReadNotificationIds(storageKey))
-  const [dismissedIds, setDismissedIds] = useState(() => loadReadNotificationIds(dismissedStorageKey))
+  const [readIds, setReadIds] = useState(() => loadReadNotificationIds(storageKey, storage))
+  const [dismissedIds, setDismissedIds] = useState(() => loadReadNotificationIds(dismissedStorageKey, storage))
   const wrapperRef = useRef(null)
   const bellRef = useRef(null)
 
@@ -86,14 +88,14 @@ export default function NotificationsMenu({ customerId, onLogin, onOpenOrder, on
   function markRead(ids) {
     const next = new Set([...readIds, ...ids])
     setReadIds(next)
-    saveReadNotificationIds(storageKey, next)
+    saveReadNotificationIds(storageKey, next, storage)
   }
 
   // Ẩn thông báo đã chọn khỏi danh sách hiện tại.
   function dismiss(id) {
     const next = new Set([...dismissedIds, id])
     setDismissedIds(next)
-    saveReadNotificationIds(dismissedStorageKey, next)
+    saveReadNotificationIds(dismissedStorageKey, next, storage)
     bellRef.current?.focus()
   }
 

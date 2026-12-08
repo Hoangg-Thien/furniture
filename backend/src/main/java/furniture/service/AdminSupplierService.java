@@ -120,11 +120,12 @@ public class AdminSupplierService {
             if (!productIds.add(item.productId())) {
                 throw new IllegalArgumentException("Mỗi sản phẩm chỉ được xuất hiện một lần trong phiếu nhập.");
             }
-            if (item.quantity() == null || item.quantity() <= 0) {
-                throw new IllegalArgumentException("Số lượng nhập phải là số nguyên lớn hơn 0.");
+            if (item.quantity() == null || item.quantity() <= 0 || item.quantity() > 1_000_000) {
+                throw new IllegalArgumentException("Số lượng nhập phải là số nguyên từ 1 đến 1.000.000.");
             }
-            if (item.unitPrice() == null || item.unitPrice().signum() < 0) {
-                throw new IllegalArgumentException("Đơn giá nhập phải lớn hơn hoặc bằng 0.");
+            if (item.unitPrice() == null || item.unitPrice().signum() < 0
+                    || item.unitPrice().compareTo(new java.math.BigDecimal("10000000000")) > 0) {
+                throw new IllegalArgumentException("Đơn giá nhập phải từ 0 đến 10.000.000.000.");
             }
             if (!adminSupplierRepository.productExists(item.productId())) {
                 throw new IllegalArgumentException("Không tìm thấy sản phẩm với ID: " + item.productId());

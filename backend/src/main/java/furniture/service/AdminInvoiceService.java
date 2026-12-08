@@ -269,7 +269,7 @@ public class AdminInvoiceService {
             // Header Showroom
             streamContent.append("/F2 16 Tf\n");
             streamContent.append("50 790 Td\n");
-            streamContent.append("(SHOWROOM NOI THAT CAO CAP) Tj\n");
+            streamContent.append("(FUNISTORE - SHOWROOM NOI THAT CAO CAP) Tj\n");
 
             streamContent.append("/F1 10 Tf\n");
             streamContent.append("0 -16 Td\n");

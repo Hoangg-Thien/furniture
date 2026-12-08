@@ -155,13 +155,13 @@ export function parseProductRows(rawRows, categories = []) {
     }
 
     const sellingPrice = parseNumberInput(mapped.sellingPrice)
-    if (sellingPrice === null || Number.isNaN(sellingPrice) || sellingPrice < 0) {
-      errors.push('Giá bán phải là số >= 0')
+    if (sellingPrice === null || !Number.isInteger(sellingPrice) || sellingPrice < 1 || sellingPrice > 10_000_000_000) {
+      errors.push('Giá bán phải là số nguyên từ 1 đến 10.000.000.000')
     }
 
     const quantity = parseNumberInput(mapped.quantity)
-    if (quantity === null || !Number.isInteger(quantity) || quantity < 0) {
-      errors.push('Số lượng tồn phải là số nguyên >= 0')
+    if (quantity === null || !Number.isInteger(quantity) || quantity < 0 || quantity > 1_000_000) {
+      errors.push('Số lượng tồn phải là số nguyên từ 0 đến 1.000.000')
     }
 
     const isActive = parseActiveInput(mapped.isActive)

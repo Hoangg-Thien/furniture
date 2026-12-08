@@ -51,6 +51,10 @@ public class OrderService {
         if (req == null || req.items() == null || req.items().isEmpty()) {
             throw new IllegalArgumentException("Đơn hàng phải có ít nhất 1 sản phẩm.");
         }
+        // Hóa đơn và xác nhận giao hàng đều ghi thu COD, nên không nhận phương thức khác.
+        if (!"COD".equals(req.paymentMethod())) {
+            throw new IllegalArgumentException("Hiện chỉ hỗ trợ thanh toán khi nhận hàng (COD).");
+        }
         String fullName = requiredText(req.fullName(), 150, "họ tên");
         String phone = requiredText(req.phone(), 20, "số điện thoại").replaceAll("\\s+", "");
         if (!phone.matches("(0|\\+84)\\d{8,10}")) {
@@ -102,7 +106,8 @@ public class OrderService {
         // lưu.
         for (OrderItemDto item : req.items().stream().sorted(Comparator.comparing(OrderItemDto::productId)).toList()) {
             if (!orderRepository.deductProductStock(item.productId(), item.quantity())) {
-                throw new IllegalArgumentException("Sản phẩm #" + item.productId()
+                String name = orderRepository.findProductName(item.productId());
+                throw new IllegalArgumentException("Sản phẩm " + (name != null ? "\"" + name + "\"" : "#" + item.productId())
                         + " không đủ tồn kho hoặc đã ngừng bán. Vui lòng cập nhật giỏ hàng.");
             }
             BigDecimal price = orderRepository.findProductPrice(item.productId());
@@ -122,12 +127,8 @@ public class OrderService {
         if (guest) {
             customerId = orderRepository.insertGuestCustomer(fullName, phone, fullAddress);
         }
-        String pMethod = req.paymentMethod() != null && !req.paymentMethod().trim().isEmpty() ? req.paymentMethod().trim().toUpperCase() : "COD";
-        Long orderId = "COD".equals(pMethod)
-                ? orderRepository.insertOrder(customerId, finalTotal, quote.voucherId(), discount, fullAddress,
-                        fullName, phone, quote.discountLabel())
-                : orderRepository.insertOrder(customerId, finalTotal, quote.voucherId(), discount, fullAddress,
-                        fullName, phone, quote.discountLabel(), pMethod);
+        Long orderId = orderRepository.insertOrder(customerId, finalTotal, quote.voucherId(), discount, fullAddress,
+                fullName, phone, quote.discountLabel());
         if (orderId == null)
             throw new IllegalStateException("Không thể tạo mã đơn hàng trong database.");
         if (guest) {

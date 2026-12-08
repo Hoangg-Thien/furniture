@@ -1,5 +1,6 @@
 const CART_KEY = 'furniture_cart'
-export const CART_TIMEOUT_MS = 5 * 60 * 1000
+// Giỏ không giữ kho nên không cần hết hạn nhanh; 30 phút đủ cho khách điền thông tin giao hàng.
+export const CART_TIMEOUT_MS = 30 * 60 * 1000
 
 // Chọn khóa giỏ riêng theo khách để tránh trộn các tài khoản.
 export function cartStorageKey(customerId) {
@@ -25,6 +26,14 @@ export function limitCartToStock(cart, products) {
   }
   return Object.keys(cart).length === Object.keys(limited).length
     && Object.entries(limited).every(([id, quantity]) => cart[id] === quantity) ? cart : limited
+}
+
+// Cộng số lượng của giỏ thêm vào giỏ gốc; không có gì để cộng thì trả nguyên giỏ gốc (tồn kho được giới hạn sau khi tải sản phẩm).
+export function mergeCartItems(base, extra) {
+  if (Object.keys(extra).length === 0) return base
+  const merged = { ...base }
+  for (const [id, quantity] of Object.entries(extra)) merged[id] = (merged[id] || 0) + quantity
+  return merged
 }
 
 // Lấy riêng các dòng từ cấu trúc giỏ mặc định.

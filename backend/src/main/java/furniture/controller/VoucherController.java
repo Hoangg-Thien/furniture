@@ -35,56 +35,32 @@ public class VoucherController {
     // GET /api/vouchers/active — Lấy voucher đang hiệu lực, lọc mã theo hạng đối với voucher thành viên.
     @GetMapping("/active")
     public ResponseEntity<?> getActiveVouchers(@RequestAttribute(value = AdminIdentity.ATTRIBUTE, required = false) AdminIdentity identity) {
-        try {
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(voucherService.getActiveVouchers(identity != null && "CUSTOMER".equals(identity.role()) ? identity.customerId() : null));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi tải danh sách voucher: " + ex.getMessage()));
-        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(voucherService.getActiveVouchers(identity != null && "CUSTOMER".equals(identity.role()) ? identity.customerId() : null));
     }
 
     // GET /api/vouchers/admin/all — Đọc danh sách voucher cho màn quản trị.
     @GetMapping("/admin/all")
     public ResponseEntity<?> getAllVouchersForAdmin() {
-        try {
-            return ResponseEntity.ok(voucherService.getAllVouchersForAdmin());
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi tải danh sách voucher quản trị: " + ex.getMessage()));
-        }
+        return ResponseEntity.ok(voucherService.getAllVouchersForAdmin());
     }
 
     // PUT /api/vouchers/{id}/approve — Duyệt voucher và cập nhật trạng thái chương trình theo luồng tương ứng.
     @PutMapping("/{id}/approve")
     public ResponseEntity<?> approveVoucher(@PathVariable Long id) {
-        try {
-            boolean approved = voucherService.approveVoucher(id);
-            if (approved) {
-                return ResponseEntity.ok(Map.of("message", "Đã phê duyệt voucher thành công! Voucher hiện đã có mặt trong Kho Vouchers của khách hàng."));
-            } else {
-                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Không tìm thấy voucher ID " + id));
-            }
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi duyệt voucher: " + ex.getMessage()));
+        boolean approved = voucherService.approveVoucher(id);
+        if (approved) {
+            return ResponseEntity.ok(Map.of("message", "Đã phê duyệt voucher thành công! Voucher hiện đã có mặt trong Kho Vouchers của khách hàng."));
+        } else {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Không tìm thấy voucher ID " + id));
         }
     }
 
     // PUT /api/vouchers/{id}/reject — Từ chối voucher và cập nhật trạng thái liên quan.
     @PutMapping("/{id}/reject")
     public ResponseEntity<?> rejectVoucher(@PathVariable Long id) {
-        try {
-            voucherService.rejectVoucher(id);
-            return ResponseEntity.ok(Map.of("message", "Đã từ chối / ngừng áp dụng voucher này."));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi từ chối voucher: " + ex.getMessage()));
-        }
+        voucherService.rejectVoucher(id);
+        return ResponseEntity.ok(Map.of("message", "Đã từ chối / ngừng áp dụng voucher này."));
     }
 
     // POST /api/vouchers — Chuẩn bị chương trình và dữ liệu mã theo yêu cầu tạo voucher.
@@ -95,10 +71,6 @@ public class VoucherController {
             return ResponseEntity.status(HttpStatus.CREATED).body(result);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi tạo voucher: " + ex.getMessage()));
         }
     }
 
@@ -113,10 +85,6 @@ public class VoucherController {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         } catch (IllegalStateException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Lỗi kiểm tra voucher: " + ex.getMessage()));
         }
     }
 }

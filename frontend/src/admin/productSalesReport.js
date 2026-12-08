@@ -20,19 +20,11 @@ export function chartTicks(maxValue) {
 // Tiền theo kiểu 750.000đ.
 export const formatDong = value => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')}đ`
 
-const escapeXml = text => String(text ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[char]))
-
-// Tạo file Excel (XML Spreadsheet 2003, cùng định dạng với file xuất của backend) từ bảng đang xem.
-export function productSalesWorkbook(products, columns, title) {
-  const cell = value => typeof value === 'number'
-    ? `<Cell><Data ss:Type="Number">${value}</Data></Cell>`
-    : `<Cell><Data ss:Type="String">${escapeXml(value)}</Data></Cell>`
-  const rows = [
+// Các dòng của file Excel Top 5 (dòng tiêu đề, dòng tên cột, rồi từng sản phẩm).
+export function productSalesRows(products, columns, title) {
+  return [
     [title],
     ['STT', 'Sản phẩm', 'Đã bán', ...columns, 'Tổng cộng'],
     ...products.map((product, index) => [index + 1, product.productName, product.totalQuantity, ...product.revenues, product.totalRevenue])
   ]
-  return '<?xml version="1.0" encoding="UTF-8"?>\n<?mso-application progid="Excel.Sheet"?>\n'
-    + '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'
-    + `<Worksheet ss:Name="Top 5"><Table>${rows.map(row => `<Row>${row.map(cell).join('')}</Row>`).join('')}</Table></Worksheet></Workbook>`
 }

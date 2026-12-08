@@ -639,7 +639,7 @@ export default function AdminStaffManagement({ currentUser }) {
           MODAL 1: THÊM NHÂN VIÊN MỚI (TẠO TÀI KHOẢN + HỒ SƠ)
           ==================================================================== */}
       {showCreateModal && (
-        <div className="admin-modal-backdrop" onClick={() => setShowCreateModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card" style={{ maxWidth: '580px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -817,7 +817,7 @@ export default function AdminStaffManagement({ currentUser }) {
           MODAL 2: CHỈNH SỬA HỒ SƠ NHÂN VIÊN
           ==================================================================== */}
       {showEditModal && activeStaff && (
-        <div className="admin-modal-backdrop" onClick={() => setShowEditModal(false)}>
+        <div className="admin-modal-backdrop">
           <div className="admin-modal-card" style={{ maxWidth: '520px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
