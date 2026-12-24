@@ -1,5 +1,7 @@
 package furniture.service;
 
+import java.util.Map;
+
 import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
@@ -28,8 +30,8 @@ public class AdminSupplierService {
     }
 
     // Lấy danh sách nhà cung cấp theo từ khóa.
-    public List<SupplierResponse> getAllSuppliers(String search) {
-        return adminSupplierRepository.findAllWithReceiptCount(search);
+    public List<SupplierResponse> getAllSuppliers(String search, Map<String, String> adv) {
+        return adminSupplierRepository.findAllWithReceiptCount(search, adv);
     }
 
     // Đọc thông tin một nhà cung cấp trước khi mở hoặc sửa.

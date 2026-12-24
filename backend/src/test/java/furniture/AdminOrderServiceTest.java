@@ -58,9 +58,9 @@ class AdminOrderServiceTest {
                 new OrderSummaryDto(100L, 2L, "Nguyễn Thị Lan", "0912345678", now.minusHours(2), 1L, "Thu Hà", new BigDecimal("16200000"), BigDecimal.ZERO, "CONFIRMED", 1, null)
         );
         PageResponse<OrderSummaryDto> mockPage = new PageResponse<>(mockList, 0, 10, 2L, 1);
-        when(adminOrderRepository.findOrders(null, "ALL", null, null, 0, 10)).thenReturn(mockPage);
+        when(adminOrderRepository.findOrders(null, "ALL", null, null, 0, 10, null)).thenReturn(mockPage);
 
-        PageResponse<OrderSummaryDto> result = adminOrderService.getOrders(null, "ALL", null, null, 0, 10);
+        PageResponse<OrderSummaryDto> result = adminOrderService.getOrders(null, "ALL", null, null, 0, 10, null);
 
         assertEquals(2, result.content().size());
         assertEquals(101L, result.content().get(0).id());
@@ -193,7 +193,7 @@ class AdminOrderServiceTest {
         // Verify voucher restoration
         verify(adminOrderRepository).restoreVoucherUsedQuantity(5L);
         // Verify status update
-        verify(adminOrderRepository).updateStatus(101L, "CANCELLED");
+        verify(adminOrderRepository).cancelWithReason(101L, "Khách hàng đổi ý mua mẫu khác");
     }
 
     @Test

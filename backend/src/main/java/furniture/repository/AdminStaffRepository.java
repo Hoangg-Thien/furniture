@@ -1,5 +1,7 @@
 package furniture.repository;
 
+import furniture.util.AdvancedSearch;
+
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -19,6 +21,16 @@ import furniture.model.admin.staff.StaffSummaryDto;
 // SQL hồ sơ nhân viên và trạng thái của tài khoản liên kết.
 @Repository
 public class AdminStaffRepository {
+
+    // Ô tìm kiếm nâng cao của trang (tham số adv_*) → biểu thức SQL cố định.
+    private static final Map<String, AdvancedSearch.Field> ADV_FIELDS = Map.of(
+            "adv_name", AdvancedSearch.text("full_name"),
+            "adv_phone", AdvancedSearch.text("phone"),
+            "adv_email", AdvancedSearch.text("email"),
+            "adv_username", AdvancedSearch.text("username"),
+            "adv_address", AdvancedSearch.text("address"),
+            "adv_ordersMin", AdvancedSearch.min("handled_orders_count"),
+            "adv_ordersMax", AdvancedSearch.max("handled_orders_count"));
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -108,7 +120,7 @@ public class AdminStaffRepository {
     }
 
     // Lọc hồ sơ nhân viên theo từ khóa và trạng thái rồi phân trang.
-    public PageResponse<StaffSummaryDto> searchStaff(String keyword, Boolean isActive, int page, int size) {
+    public PageResponse<StaffSummaryDto> searchStaff(String keyword, Boolean isActive, int page, int size, Map<String, String> adv) {
         String baseCte = """
                 WITH staff_stats AS (
                     SELECT s.id, s.user_id, u.username, s.full_name, s.phone, s.email, s.address,
@@ -147,6 +159,7 @@ public class AdminStaffRepository {
             params.add(isActive);
         }
 
+        AdvancedSearch.append(whereClause, params, adv, ADV_FIELDS);
         String countSql = baseCte + " SELECT COUNT(*) FROM staff_stats " + whereClause;
         Integer totalCount = jdbcTemplate.queryForObject(countSql, Integer.class, params.toArray());
         long totalElements = totalCount != null ? totalCount : 0L;

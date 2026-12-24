@@ -1,5 +1,9 @@
 package furniture.repository;
 
+import java.util.Map;
+
+import furniture.util.AdvancedSearch;
+
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -20,6 +24,18 @@ import furniture.model.admin.order.OrderSummaryDto;
 // SQL danh sách quản trị và các cập nhật trạng thái đơn hàng.
 @Repository
 public class AdminOrderRepository {
+
+    // Ô tìm kiếm nâng cao của trang (tham số adv_*) → biểu thức SQL cố định.
+    private static final Map<String, AdvancedSearch.Field> ADV_FIELDS = Map.of(
+            "adv_customer", AdvancedSearch.text("COALESCE(o.recipient_name, c.full_name)"),
+            "adv_phone", AdvancedSearch.text("COALESCE(o.recipient_phone, c.phone)"),
+            "adv_address", AdvancedSearch.text("COALESCE(o.shipping_address, c.address)"),
+            "adv_staff", AdvancedSearch.text("st.full_name"),
+            "adv_voucher", AdvancedSearch.text("v.code"),
+            "adv_totalMin", AdvancedSearch.min("o.total_amount"),
+            "adv_totalMax", AdvancedSearch.max("o.total_amount"),
+            "adv_dateFrom", AdvancedSearch.from("o.order_date"),
+            "adv_dateTo", AdvancedSearch.to("o.order_date"));
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -97,7 +113,8 @@ public class AdminOrderRepository {
             LocalDate fromDate,
             LocalDate toDate,
             int page,
-            int size) {
+            int size,
+            Map<String, String> adv) {
 
         StringBuilder whereClause = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
@@ -136,6 +153,8 @@ public class AdminOrderRepository {
             whereClause.append(" AND o.order_date <= ? ");
             params.add(Timestamp.valueOf(toDate.atTime(23, 59, 59)));
         }
+
+        AdvancedSearch.append(whereClause, params, adv, ADV_FIELDS);
 
         // Count total
         String countSql = """
@@ -339,6 +358,11 @@ public class AdminOrderRepository {
     // Ghi trạng thái mới của đơn theo ID.
     public void updateStatus(Long orderId, String status) {
         jdbcTemplate.update("UPDATE public.orders SET status = ? WHERE id = ?", status, orderId);
+    }
+
+    // Lưu lý do để khách xem được vì sao đơn bị hủy.
+    public void cancelWithReason(Long orderId, String reason) {
+        jdbcTemplate.update("UPDATE public.orders SET status = 'CANCELLED', cancel_reason = ? WHERE id = ?", reason, orderId);
     }
 
     // Chỉ cập nhật sang SHIPPING từ trạng thái CONFIRMED.

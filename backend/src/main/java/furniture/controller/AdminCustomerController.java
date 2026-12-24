@@ -43,11 +43,12 @@ public class AdminCustomerController {
             @RequestParam(required = false) BigDecimal minSpent,
             @RequestParam(required = false) BigDecimal maxSpent,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam Map<String, String> query) {
         // Tìm nhanh Ctrl+K gửi "search", trang khách hàng gửi "keyword" (giống API nhân viên).
         if (search != null && !search.trim().isEmpty()) keyword = search;
         PageResponse<CustomerTableItemDto> res = adminCustomerService.getCustomers(
-                keyword, tier, minSpent, maxSpent, page, size);
+                keyword, tier, minSpent, maxSpent, page, size, query);
         return ResponseEntity.ok(res);
     }
 
@@ -81,9 +82,10 @@ public class AdminCustomerController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String tier,
             @RequestParam(required = false) BigDecimal minSpent,
-            @RequestParam(required = false) BigDecimal maxSpent) {
+            @RequestParam(required = false) BigDecimal maxSpent,
+            @RequestParam Map<String, String> query) {
         List<CustomerTableItemDto> customers = adminCustomerService.getAllCustomersForExport(
-                keyword, tier, minSpent, maxSpent);
+                keyword, tier, minSpent, maxSpent, query);
         return ResponseEntity.ok(customers);
     }
 }

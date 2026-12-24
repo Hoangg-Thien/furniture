@@ -1431,7 +1431,9 @@ function App() {
                   >
                     <div className="product-image-wrap">
                       <button type="button" id={`product-image-${product.id}`} className="product-detail-trigger" onClick={() => openProduct(product.id)} aria-label={`Xem chi tiết ${product.name}`}>
-                        <img className="product-image" src={product.image} alt={product.name} loading={index < 4 ? 'eager' : 'lazy'} decoding="async" />
+                        {product.image
+                          ? <img className="product-image" src={product.image} alt={product.name} loading={index < 4 ? 'eager' : 'lazy'} decoding="async" />
+                          : <span className="product-image product-image-empty">Chưa có ảnh sản phẩm</span>}
                       </button>
                       {product.badge && <span className="product-badge">{product.badge}</span>}
 
@@ -1672,7 +1674,17 @@ function App() {
                           : <strong>{formatPrice((cartQuote?.items.find(item => item.productId === product.id)?.unitPrice ?? product.price) * cart[product.id])}</strong>}
                         <div className="quantity-control">
                           <button type="button" aria-label={`Giảm số lượng ${product.name}`} onClick={() => updateQuantity(product.id, -1)}><Minus size={13} /></button>
-                          <span>{cart[product.id]}</span>
+                          {/* key theo số lượng để ô nhập reset khi giỏ đổi từ nút +/- hoặc khi bị giới hạn tồn */}
+                          <input key={cart[product.id]} type="number" inputMode="numeric" min="1" max={getProductStock(product)} defaultValue={cart[product.id]}
+                            aria-label={`Số lượng ${product.name}`}
+                            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                            onBlur={(e) => {
+                              const current = cart[product.id] || 0
+                              const typed = Number.parseInt(e.target.value, 10)
+                              const next = Number.isNaN(typed) ? current : Math.min(Math.max(typed, 1), getProductStock(product))
+                              if (next !== current) updateQuantity(product.id, next - current)
+                              else e.target.value = current
+                            }} />
                           <button type="button" aria-label={`Tăng số lượng ${product.name}`} disabled={(cart[product.id] || 0) >= getProductStock(product)} title={(cart[product.id] || 0) >= getProductStock(product) ? "Đã đạt số lượng tồn kho tối đa" : "Tăng số lượng"} onClick={() => updateQuantity(product.id, 1)}><Plus size={13} /></button>
                         </div>
                         <small>{product.quantity == null ? 'Chưa xác nhận tồn kho' : `Tối đa ${product.quantity} sản phẩm theo tồn kho hiện tại`}</small>

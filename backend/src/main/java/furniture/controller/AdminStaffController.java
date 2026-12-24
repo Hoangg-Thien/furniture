@@ -42,9 +42,10 @@ public class AdminStaffController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Boolean isActive,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam Map<String, String> query) {
         String kw = (search != null && !search.trim().isEmpty()) ? search : keyword;
-        PageResponse<StaffSummaryDto> result = adminStaffService.searchStaff(kw, isActive, page, size);
+        PageResponse<StaffSummaryDto> result = adminStaffService.searchStaff(kw, isActive, page, size, query);
         return ResponseEntity.ok(result);
     }
 

@@ -1,5 +1,7 @@
 package furniture.repository;
 
+import furniture.util.AdvancedSearch;
+
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
@@ -31,6 +33,16 @@ import jakarta.annotation.PostConstruct;
 // SQL hóa đơn, đơn đủ điều kiện xuất và dữ liệu chứng từ.
 @Repository
 public class AdminInvoiceRepository {
+
+    // Ô tìm kiếm nâng cao của trang (tham số adv_*) → biểu thức SQL cố định.
+    private static final Map<String, AdvancedSearch.Field> ADV_FIELDS = Map.of(
+            "adv_code", AdvancedSearch.text("i.invoice_code"),
+            "adv_customer", AdvancedSearch.text("COALESCE(o.recipient_name, c.full_name)"),
+            "adv_phone", AdvancedSearch.text("COALESCE(o.recipient_phone, c.phone)"),
+            "adv_totalMin", AdvancedSearch.min("i.final_amount"),
+            "adv_totalMax", AdvancedSearch.max("i.final_amount"),
+            "adv_dateFrom", AdvancedSearch.from("i.payment_date"),
+            "adv_dateTo", AdvancedSearch.to("i.payment_date"));
 
     private static final Logger log = LoggerFactory.getLogger(AdminInvoiceRepository.class);
     private final JdbcTemplate jdbcTemplate;
@@ -115,7 +127,8 @@ public class AdminInvoiceRepository {
             LocalDate fromDate,
             LocalDate toDate,
             int page,
-            int size) {
+            int size,
+            Map<String, String> adv) {
 
         StringBuilder whereClause = new StringBuilder(" WHERE 1=1");
         List<Object> params = new ArrayList<>();
@@ -148,6 +161,8 @@ public class AdminInvoiceRepository {
             whereClause.append(" AND i.payment_date <= ?");
             params.add(toDate.atTime(23, 59, 59));
         }
+
+        AdvancedSearch.append(whereClause, params, adv, ADV_FIELDS);
 
         String countSql = """
                 SELECT COUNT(*)

@@ -32,6 +32,15 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { formatProductUnit } from '../lib/productUnits.js'
 
+import AdvancedSearchPanel from './AdvancedSearchPanel'
+
+export const ADV_FIELDS = [
+  { key: 'name', label: 'Tên nhà cung cấp', type: 'text' },
+  { key: 'phone', label: 'Số điện thoại', type: 'text' },
+  { key: 'email', label: 'Email', type: 'text' },
+  { key: 'address', label: 'Địa chỉ', type: 'text' },
+]
+
 // Nối quản lý nhà cung cấp với các bước lập phiếu, kiểm đếm và duyệt nhập kho.
 export default function AdminSupplierManagement({ currentUser }) {
   const [suppliers, setSuppliers] = useState([])
@@ -80,6 +89,7 @@ export default function AdminSupplierManagement({ currentUser }) {
   const [quickLoading, setQuickLoading] = useState(false)
   const [quickError, setQuickError] = useState('')
   const [quickAttempt, setQuickAttempt] = useState(0)
+  const advRef = useRef({})
   const quickTimer = useRef(null)
   const quickPanel = useRef(null)
   const quickRow = useRef(null)
@@ -180,11 +190,9 @@ export default function AdminSupplierManagement({ currentUser }) {
     setError(null)
     try {
       const baseUrl = getApiBaseUrl()
-      let url = `${baseUrl}/api/admin/suppliers`
-      if (keyword && keyword.trim()) {
-        url += `?search=${encodeURIComponent(keyword.trim())}`
-      }
-      const res = await fetch(url, { headers: getApiHeaders() })
+      const params = new URLSearchParams(advRef.current)
+      if (keyword && keyword.trim()) params.append('search', keyword.trim())
+      const res = await fetch(`${baseUrl}/api/admin/suppliers?${params}`, { headers: getApiHeaders() })
       if (!res.ok) {
         throw new Error(`Lỗi tải danh sách nhà cung cấp (mã lỗi ${res.status})`)
       }
@@ -784,6 +792,8 @@ export default function AdminSupplierManagement({ currentUser }) {
             <RefreshCw size={15} className={loading ? 'spin' : ''} />
             <span>Làm Mới</span>
           </button>
+
+          <AdvancedSearchPanel fields={ADV_FIELDS} onApply={(values) => { advRef.current = values; fetchSuppliers() }} />
         </div>
 
         {searchKeyword && (

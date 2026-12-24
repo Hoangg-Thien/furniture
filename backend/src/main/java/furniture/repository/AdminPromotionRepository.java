@@ -227,6 +227,19 @@ public class AdminPromotionRepository {
         jdbcTemplate.update("UPDATE public.promotion_programs SET status = ? WHERE id = ?", validStatus, id);
     }
 
+    // Tạm ngưng chiến dịch ACTIVE đã hết hạn; nếu không còn chiến dịch ACTIVE nào trong hạn thì giữ lại cái kết thúc muộn nhất.
+    public int pauseExpiredPrograms() {
+        return jdbcTemplate.update("""
+                UPDATE public.promotion_programs p SET status = 'INACTIVE'
+                WHERE p.status = 'ACTIVE'
+                  AND p.end_date < CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP)
+                  AND (EXISTS (SELECT 1 FROM public.promotion_programs a WHERE a.status = 'ACTIVE'
+                               AND a.end_date >= CAST(CURRENT_TIMESTAMP AT TIME ZONE INTERVAL '7' HOUR AS TIMESTAMP))
+                       OR p.id <> (SELECT a.id FROM public.promotion_programs a WHERE a.status = 'ACTIVE'
+                                   ORDER BY a.end_date DESC, a.id DESC LIMIT 1))
+                """);
+    }
+
     // Xóa chương trình theo ID sau khi service kiểm tra ràng buộc.
     public int deleteProgram(Long id) {
         return jdbcTemplate.update("""

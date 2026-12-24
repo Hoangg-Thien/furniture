@@ -1,5 +1,11 @@
 package furniture.repository;
 
+import furniture.util.AdvancedSearch;
+
+import static furniture.util.AdvancedSearch.unaccentSql;
+
+import static furniture.util.AdvancedSearch.unaccent;
+
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
@@ -27,6 +33,17 @@ import jakarta.annotation.PostConstruct;
 // SQL sản phẩm, nội dung chi tiết và album ảnh.
 @Repository
 public class AdminProductRepository {
+
+    // Ô tìm kiếm nâng cao của trang (tham số adv_*) → biểu thức SQL cố định.
+    private static final Map<String, AdvancedSearch.Field> ADV_FIELDS = Map.of(
+            "adv_name", AdvancedSearch.text("p.name"),
+            "adv_category", AdvancedSearch.text("(SELECT cat.name FROM public.categories cat WHERE cat.id = p.category_id)"),
+            "adv_sku", AdvancedSearch.text("(SELECT pd.sku FROM public.product_details pd WHERE pd.product_id = p.id)"),
+            "adv_material", AdvancedSearch.text("(SELECT pd.material FROM public.product_details pd WHERE pd.product_id = p.id)"),
+            "adv_quantityMin", AdvancedSearch.min("p.quantity"),
+            "adv_quantityMax", AdvancedSearch.max("p.quantity"),
+            "adv_priceMin", AdvancedSearch.min("p.selling_price"),
+            "adv_priceMax", AdvancedSearch.max("p.selling_price"));
 
     private static final Logger log = LoggerFactory.getLogger(AdminProductRepository.class);
     private final JdbcTemplate jdbcTemplate;
@@ -100,27 +117,10 @@ public class AdminProductRepository {
         }
     }
 
-    // Chữ thường có dấu tiếng Việt và chữ không dấu tương ứng, dùng cho TRANSLATE trong SQL.
-    private static final String VI_ACCENTED = "àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ";
-    private static final String VI_PLAIN = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd";
-
-    // Biểu thức SQL: chữ thường, bỏ dấu tiếng Việt của một cột.
-    private static String unaccentSql(String column) {
-        return "TRANSLATE(LOWER(COALESCE(" + column + ", '')), '" + VI_ACCENTED + "', '" + VI_PLAIN + "')";
-    }
-
-    // Bỏ dấu từ khóa phía Java cho khớp với unaccentSql: "Sofa Góc Đỏ" → "sofa goc do".
-    static String unaccent(String text) {
-        return Normalizer.normalize(text, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "")
-                .replace('đ', 'd').replace('Đ', 'D')
-                .toLowerCase();
-    }
-
     // Lọc trạng thái, tồn, danh mục, khoảng giá và từ khóa (không phân biệt dấu) rồi phân trang kết quả.
     public PageResponse<ProductSummaryDto> searchProducts(
             Long categoryId, String search, Boolean lowStock, Boolean isActive,
-            BigDecimal minPrice, BigDecimal maxPrice, int page, int size) {
+            BigDecimal minPrice, BigDecimal maxPrice, int page, int size, Map<String, String> adv) {
         page = Math.max(0, page);
         size = Math.max(1, Math.min(size, 100));
         StringBuilder whereClause = new StringBuilder(" WHERE 1=1 ");
@@ -162,6 +162,7 @@ public class AdminProductRepository {
             params.add(isActive);
         }
 
+        AdvancedSearch.append(whereClause, params, adv, ADV_FIELDS);
         String countSql = "SELECT COUNT(*) FROM public.products p " + whereClause;
         Integer totalCount = jdbcTemplate.queryForObject(countSql, Integer.class, params.toArray());
         int totalElements = totalCount != null ? totalCount : 0;

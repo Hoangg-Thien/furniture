@@ -56,11 +56,11 @@ public class AdminProductService {
     // Chuyển bộ lọc sản phẩm sang truy vấn phân trang.
     public PageResponse<ProductSummaryDto> searchProducts(
             Long categoryId, String search, Boolean lowStock, Boolean isActive,
-            BigDecimal minPrice, BigDecimal maxPrice, int page, int size) {
+            BigDecimal minPrice, BigDecimal maxPrice, int page, int size, Map<String, String> adv) {
         if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
             throw new IllegalArgumentException("Giá từ không được lớn hơn giá đến");
         }
-        return adminProductRepository.searchProducts(categoryId, search, lowStock, isActive, minPrice, maxPrice, page, size);
+        return adminProductRepository.searchProducts(categoryId, search, lowStock, isActive, minPrice, maxPrice, page, size, adv);
     }
 
     // Đọc dữ liệu chi tiết để hiển thị hoặc làm đầu vào cho thao tác quản trị.

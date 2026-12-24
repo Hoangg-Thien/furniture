@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { allowedAdminModules, canAccessModule, defaultAdminModule, canManageProducts, canEditProductContent, canProcessOrders } from '../src/lib/adminPermissions.js'
 
 test('staff positions have only their assigned modules and landing pages', () => {
-  for (const [staffType, expected] of Object.entries({ SALES: ['orders', 'invoices', 'customers', 'products', 'promotions'], WAREHOUSE: ['suppliers', 'products', 'orders'], CONTENT: ['products'] })) {
+  for (const [staffType, expected] of Object.entries({ SALES: ['orders', 'invoices', 'customers', 'products', 'promotions', 'search'], WAREHOUSE: ['suppliers', 'products', 'orders', 'search'], CONTENT: ['products', 'search'] })) {
     const user = { role: 'STAFF', staffType }
     assert.deepEqual(allowedAdminModules(user), expected)
     assert.equal(defaultAdminModule(user), expected[0])

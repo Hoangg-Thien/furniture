@@ -205,7 +205,7 @@ class AcceptanceAndCornerCasesTest {
         // 2. Phải hoàn lại lượt dùng cho voucher #55
         verify(adminOrderRepository).restoreVoucherUsedQuantity(55L);
         // 3. Phải cập nhật trạng thái đơn thành CANCELLED
-        verify(adminOrderRepository).updateStatus(orderId, "CANCELLED");
+        verify(adminOrderRepository).cancelWithReason(orderId, "Khách hàng đổi ý, yêu cầu hủy đơn");
     }
 
     @Test

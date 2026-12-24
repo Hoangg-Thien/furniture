@@ -26,8 +26,8 @@ public class AdminUserService {
     }
 
     // Tra tài khoản theo từ khóa, vai trò và trạng thái.
-    public PageResponse<UserSummaryResponse> searchUsers(String keyword, String role, Boolean isActive, int page, int size) {
-        return adminUserRepository.searchUsers(keyword, role, isActive, page, size);
+    public PageResponse<UserSummaryResponse> searchUsers(String keyword, String role, Boolean isActive, int page, int size, Map<String, String> adv) {
+        return adminUserRepository.searchUsers(keyword, role, isActive, page, size, adv);
     }
 
     // Kiểm tra tài khoản mới trước khi ghi thông tin đăng nhập.

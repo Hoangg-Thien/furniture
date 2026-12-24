@@ -43,3 +43,6 @@ build/
 .vscode/
 
 .env
+
+# APK là bản build, tạo lại từ frontend/android
+*.apk

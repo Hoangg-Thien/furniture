@@ -327,7 +327,7 @@ public class AdminStatisticsRepository {
                        COALESCE(SUM(COALESCE(i.discount_amount + i.voucher_discount, o.discount_amount, 0)), 0) AS total_discount_given
                 FROM public.vouchers v
                 JOIN public.promotion_programs pp ON pp.id = v.promotion_program_id
-                LEFT JOIN public.orders o ON o.voucher_id = v.id
+                LEFT JOIN public.orders o ON o.voucher_id = v.id AND o.status <> 'CANCELLED'
                 LEFT JOIN public.invoices i ON i.order_id = o.id
                 GROUP BY v.id, v.code, pp.name, v.discount_percent, v.used_quantity, v.quantity
                 ORDER BY v.used_quantity DESC, total_discount_given DESC

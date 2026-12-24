@@ -1,5 +1,7 @@
 package furniture.repository;
 
+import furniture.util.AdvancedSearch;
+
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -21,6 +23,15 @@ import furniture.model.contact.ContactRequestDto;
 // Truy vấn JDBC cho bảng yêu cầu liên hệ khách hàng.
 @Repository
 public class ContactRequestRepository {
+
+    // Ô tìm kiếm nâng cao của trang (tham số adv_*) → biểu thức SQL cố định.
+    private static final Map<String, AdvancedSearch.Field> ADV_FIELDS = Map.of(
+            "adv_name", AdvancedSearch.text("cr.full_name"),
+            "adv_email", AdvancedSearch.text("cr.email"),
+            "adv_phone", AdvancedSearch.text("cr.phone"),
+            "adv_message", AdvancedSearch.text("cr.message"),
+            "adv_createdFrom", AdvancedSearch.from("cr.created_at"),
+            "adv_createdTo", AdvancedSearch.to("cr.created_at"));
 
     private final JdbcTemplate jdbc;
 
@@ -62,7 +73,7 @@ public class ContactRequestRepository {
     }
 
     // Đọc danh sách yêu cầu liên hệ có lọc theo trạng thái và từ khóa tìm kiếm.
-    public List<ContactRequestDto> findAll(String status, String search, int limit) {
+    public List<ContactRequestDto> findAll(String status, String search, int limit, Map<String, String> adv) {
         StringBuilder sql = new StringBuilder("""
                 SELECT cr.id, cr.customer_id, cr.full_name, cr.email, cr.phone, cr.message,
                        cr.status, cr.admin_note, cr.handled_by, u.username AS handled_by_username,
@@ -89,6 +100,7 @@ public class ContactRequestRepository {
             params.add(pattern);
             params.add(pattern);
         }
+        AdvancedSearch.append(sql, params, adv, ADV_FIELDS);
         sql.append("""
                  ORDER BY CASE cr.status WHEN 'PENDING' THEN 0 WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END,
                           cr.id DESC

@@ -1,5 +1,7 @@
 package furniture.service;
 
+import java.util.Map;
+
 import java.time.LocalDate;
 import java.util.List;
 
@@ -35,8 +37,9 @@ public class AdminOrderService {
             LocalDate fromDate,
             LocalDate toDate,
             int page,
-            int size) {
-        return adminOrderRepository.findOrders(search, status, fromDate, toDate, page, size);
+            int size,
+            Map<String, String> adv) {
+        return adminOrderRepository.findOrders(search, status, fromDate, toDate, page, size, adv);
     }
 
     // Báo lỗi nếu mã đơn không tồn tại trong lúc mở chi tiết hoặc đổi trạng thái.
@@ -101,8 +104,8 @@ public class AdminOrderService {
             adminOrderRepository.restoreVoucherUsedQuantity(voucherId);
         }
 
-        // 3. Cập nhật trạng thái CANCELLED
-        adminOrderRepository.updateStatus(orderId, "CANCELLED");
+        // 3. Cập nhật trạng thái CANCELLED kèm lý do
+        adminOrderRepository.cancelWithReason(orderId, req.reason().trim());
     }
 
     // Chỉ chấp nhận bắt đầu vận chuyển khi truy vấn chuyển được đơn CONFIRMED.

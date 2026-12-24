@@ -32,6 +32,8 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { VIP_TIER_LABELS, VOUCHER_TYPE_LABELS, isDefaultVoucherCode, memberVoucherCode, parseVoucherCustomerId } from '../lib/vouchers'
 import AdminConfirmModal from './AdminConfirmModal'
+import AdvancedSearchPanel from './AdvancedSearchPanel'
+import { matchesAdvanced } from './advancedSearch'
 import { adminErrorMessage, orderStatusLabel } from './adminDisplay'
 import { formatProductUnit } from '../lib/productUnits'
 
@@ -91,6 +93,14 @@ async function fetchProgramDetail(programId, signal) {
   if (!response.ok) throw new Error('Không thể tải chi tiết chiến dịch.')
   return response.json()
 }
+
+export const ADV_FIELDS = [
+  { key: 'name', label: 'Tên chiến dịch', type: 'text', get: p => p.name },
+  { key: 'description', label: 'Mô tả', type: 'text', get: p => p.description },
+  { key: 'voucher', label: 'Mã voucher', type: 'text', get: p => p.voucherCodes.join(' ') },
+  { key: 'start', label: 'Ngày bắt đầu', type: 'date', get: p => p.startDate },
+  { key: 'end', label: 'Ngày kết thúc', type: 'date', get: p => p.endDate },
+]
 
 // Quản lý chương trình, các cấu hình giảm và vòng đời voucher.
 export default function AdminPromotionManagement({ currentUser }) {
@@ -398,6 +408,7 @@ export default function AdminPromotionManagement({ currentUser }) {
 
   useEffect(() => { setPage(1) }, [searchKeyword, statusFilter, timeFilter, pageSize])
 
+  const [adv, setAdv] = useState({})
   // Filtered programs list by time filter
   const displayedPrograms = useMemo(() => {
     const now = new Date()
@@ -407,6 +418,7 @@ export default function AdminPromotionManagement({ currentUser }) {
     return programs.filter((p) => {
       if (statusFilter !== 'ALL' && p.status !== statusFilter) return false
       if (keyword && !normalize(`${p.name} ${p.description || ''} ${p.voucherCodes.join(' ')}`).includes(keyword)) return false
+      if (!matchesAdvanced(p, adv, ADV_FIELDS)) return false
       if (timeFilter === 'ALL') return true
       const start = new Date(p.startDate)
       const end = new Date(p.endDate)
@@ -421,7 +433,7 @@ export default function AdminPromotionManagement({ currentUser }) {
       }
       return true
     })
-  }, [programs, timeFilter, searchKeyword, statusFilter])
+  }, [programs, timeFilter, searchKeyword, statusFilter, adv])
 
   const totalPages = Math.max(1, Math.ceil(displayedPrograms.length / pageSize))
   const currentPage = Math.min(page, totalPages)
@@ -995,6 +1007,7 @@ export default function AdminPromotionManagement({ currentUser }) {
             </select>
           </div>
           {hasFilters && <button className="promotion-clear-filter" onClick={resetFilters}><X size={14} />Xóa bộ lọc</button>}
+          <AdvancedSearchPanel fields={ADV_FIELDS} onApply={(values) => { setAdv(values); setPage(1) }} />
         </div>
 
         {error && <div className="promotion-error" role="alert"><AlertCircle size={19} /><div><strong>Chưa tải được danh sách chiến dịch</strong><p>{error}</p></div><button className="btn-admin btn-admin-secondary" onClick={fetchPrograms}>Thử lại</button></div>}

@@ -37,10 +37,11 @@ public class AdminContactController {
     public ResponseEntity<?> listContacts(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String search,
-            @RequestParam(defaultValue = "100") int limit) {
+            @RequestParam(defaultValue = "100") int limit,
+            @RequestParam Map<String, String> query) {
         try {
             int safeLimit = Math.max(1, Math.min(limit, 500));
-            List<ContactRequestDto> items = contactRequestService.getContacts(status, search, safeLimit);
+            List<ContactRequestDto> items = contactRequestService.getContacts(status, search, safeLimit, query);
             return ResponseEntity.ok(items);
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));

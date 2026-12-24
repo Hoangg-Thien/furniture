@@ -58,8 +58,9 @@ public class AdminInvoiceService {
             LocalDate fromDate,
             LocalDate toDate,
             int page,
-            int size) {
-        return adminInvoiceRepository.findInvoices(search, paymentMethod, paymentStatus, fromDate, toDate, page, size);
+            int size,
+            Map<String, String> adv) {
+        return adminInvoiceRepository.findInvoices(search, paymentMethod, paymentStatus, fromDate, toDate, page, size, adv);
     }
 
     // Cung cấp các số liệu nhanh cho trang hóa đơn.

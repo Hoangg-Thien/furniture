@@ -39,8 +39,11 @@ public class AdminPromotionService {
         this.voucherService = voucherService;
     }
 
-    // Lấy các chương trình theo bộ lọc tên và trạng thái.
+    // Lấy các chương trình theo bộ lọc tên và trạng thái, tạm ngưng các chiến dịch đã hết hạn trước khi đọc.
+    // shortcut: chỉ dọn khi admin mở danh sách chiến dịch, đổi sang @Scheduled nếu nơi khác cần trạng thái luôn đúng.
+    @Transactional
     public List<ProgramResponse> getAllPrograms(String search, String status) {
+        promotionRepository.pauseExpiredPrograms();
         return promotionRepository.findAllPrograms(search, status);
     }
 
@@ -93,6 +96,10 @@ public class AdminPromotionService {
         String validStatus = status != null ? status.trim().toUpperCase() : "DRAFT";
         if (!List.of("DRAFT", "ACTIVE", "INACTIVE").contains(validStatus)) {
             throw new IllegalArgumentException("Trạng thái không hợp lệ: " + status + ". Chỉ chấp nhận DRAFT, ACTIVE hoặc INACTIVE.");
+        }
+        if ("ACTIVE".equals(validStatus)
+                && getProgramById(id).endDate().isBefore(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) {
+            throw new IllegalArgumentException("Chiến dịch đã hết thời gian diễn ra, không thể kích hoạt lại");
         }
         promotionRepository.updateProgramStatus(id, validStatus);
     }

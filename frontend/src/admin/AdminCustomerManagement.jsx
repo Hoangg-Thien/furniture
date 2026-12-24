@@ -1,6 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
 import { formatProductUnit } from '../lib/productUnits'
 import { adminErrorMessage, orderStatusLabel } from './adminDisplay'
+import AdvancedSearchPanel from './AdvancedSearchPanel'
+
+export const ADV_FIELDS = [
+  { key: 'name', label: 'Họ tên', type: 'text' },
+  { key: 'phone', label: 'Số điện thoại', type: 'text' },
+  { key: 'email', label: 'Email', type: 'text' },
+  { key: 'username', label: 'Tên đăng nhập', type: 'text' },
+  { key: 'address', label: 'Địa chỉ', type: 'text' },
+  { key: 'orders', label: 'Số đơn đã đặt', type: 'number' },
+]
 import {
   AlertCircle,
   Armchair,
@@ -34,6 +44,7 @@ export default function AdminCustomerManagement({ currentUser }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const listRequest = useRef(null)
+  const advRef = useRef({})
   const detailRequest = useRef(null)
 
   useEffect(() => () => {
@@ -102,6 +113,7 @@ export default function AdminCustomerManagement({ currentUser }) {
       if (maxSpent && Number(maxSpent) > 0) {
         params.append('maxSpent', maxSpent)
       }
+      Object.entries(advRef.current).forEach(([k, v]) => params.append(k, v))
 
       const res = await fetch(`${baseUrl}/api/admin/customers?${params.toString()}`, {
         signal: controller.signal,
@@ -254,6 +266,7 @@ export default function AdminCustomerManagement({ currentUser }) {
       if (selectedTier !== 'ALL') params.append('tier', selectedTier)
       if (minSpent) params.append('minSpent', minSpent)
       if (maxSpent) params.append('maxSpent', maxSpent)
+      Object.entries(advRef.current).forEach(([k, v]) => params.append(k, v))
 
       const res = await fetch(`${baseUrl}/api/admin/customers/export?${params.toString()}`, {
         headers: getApiHeaders()
@@ -477,6 +490,8 @@ export default function AdminCustomerManagement({ currentUser }) {
               Xóa bộ lọc
             </button>
           )}
+
+          <AdvancedSearchPanel fields={ADV_FIELDS} onApply={(values) => { advRef.current = values; loadCustomers(0, pageSize) }} />
         </div>
       </div>
 

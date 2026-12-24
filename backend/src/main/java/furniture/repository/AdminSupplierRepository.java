@@ -1,5 +1,7 @@
 package furniture.repository;
 
+import furniture.util.AdvancedSearch;
+
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
@@ -26,6 +28,13 @@ import jakarta.annotation.PostConstruct;
 // SQL nhà cung cấp, phiếu, chi tiết phiếu và tăng kho sau khi hoàn tất.
 @Repository
 public class AdminSupplierRepository {
+
+    // Ô tìm kiếm nâng cao của trang (tham số adv_*) → biểu thức SQL cố định.
+    private static final Map<String, AdvancedSearch.Field> ADV_FIELDS = Map.of(
+            "adv_name", AdvancedSearch.text("s.name"),
+            "adv_phone", AdvancedSearch.text("s.phone"),
+            "adv_email", AdvancedSearch.text("s.email"),
+            "adv_address", AdvancedSearch.text("s.address"));
 
     private static final Logger log = LoggerFactory.getLogger(AdminSupplierRepository.class);
     private final JdbcTemplate jdbcTemplate;
@@ -70,7 +79,7 @@ public class AdminSupplierRepository {
     }
 
     // Lấy danh sách nhà cung cấp kèm số phiếu đã lập.
-    public List<SupplierResponse> findAllWithReceiptCount(String search) {
+    public List<SupplierResponse> findAllWithReceiptCount(String search, Map<String, String> adv) {
         StringBuilder sql = new StringBuilder("""
                 SELECT s.id, s.name, s.phone, s.email, s.address,
                        COUNT(pr.id) AS total_receipts_count,
@@ -80,12 +89,13 @@ public class AdminSupplierRepository {
                 """);
 
         List<Object> params = new ArrayList<>();
+        sql.append(" WHERE 1=1 ");
         if (search != null && !search.trim().isEmpty()) {
             sql.append("""
-                    WHERE LOWER(s.name) LIKE LOWER(?)
+                     AND (LOWER(s.name) LIKE LOWER(?)
                        OR s.phone LIKE ?
                        OR LOWER(s.email) LIKE LOWER(?)
-                       OR LOWER(s.address) LIKE LOWER(?)
+                       OR LOWER(s.address) LIKE LOWER(?))
                     """);
             String pattern = "%" + search.trim() + "%";
             params.add(pattern);
@@ -94,6 +104,7 @@ public class AdminSupplierRepository {
             params.add(pattern);
         }
 
+        AdvancedSearch.append(sql, params, adv, ADV_FIELDS);
         sql.append("""
                 GROUP BY s.id, s.name, s.phone, s.email, s.address
                 ORDER BY s.id ASC

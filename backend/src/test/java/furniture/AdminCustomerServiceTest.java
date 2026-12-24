@@ -11,7 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import static org.mockito.ArgumentMatchers.any;
 import org.mockito.Mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -101,6 +103,21 @@ public class AdminCustomerServiceTest {
         });
 
         assertEquals("Email 'other@gmail.com' đã được sử dụng bởi khách hàng khác", ex.getMessage());
+    }
+
+    @Test
+    void invalidPhoneOrEmailIsRejectedButEmptyPhoneIsAllowed() {
+        when(adminCustomerRepository.findCustomerByIdWithStats(1L)).thenReturn(Optional.of(Map.of("id", 1L)));
+
+        for (var req : java.util.List.of(new UpdateCustomerRequest("An", "abc", null, null),
+                new UpdateCustomerRequest("An", "09012", null, null),
+                new UpdateCustomerRequest("An", "0901234567", "abc", null))) {
+            assertThrows(IllegalArgumentException.class, () -> adminCustomerService.updateCustomerProfile(1L, req));
+        }
+        verify(adminCustomerRepository, never()).updateCustomer(any(), any(), any(), any(), any());
+
+        adminCustomerService.updateCustomerProfile(1L, new UpdateCustomerRequest("An", " ", null, null));
+        verify(adminCustomerRepository).updateCustomer(1L, "An", null, null, null);
     }
 
     @Test

@@ -29,8 +29,8 @@ public class AdminCustomerService {
 
     // Truy vấn danh sách khách theo bộ lọc và trang hiện tại.
     public PageResponse<CustomerTableItemDto> getCustomers(
-            String keyword, String tier, BigDecimal minSpent, BigDecimal maxSpent, int page, int size) {
-        return adminCustomerRepository.searchCustomers(keyword, tier, minSpent, maxSpent, page, size);
+            String keyword, String tier, BigDecimal minSpent, BigDecimal maxSpent, int page, int size, Map<String, String> adv) {
+        return adminCustomerRepository.searchCustomers(keyword, tier, minSpent, maxSpent, page, size, adv);
     }
 
     // Ghép hồ sơ, thống kê mua hàng và các đơn cho màn chi tiết.
@@ -92,16 +92,17 @@ public class AdminCustomerService {
 
         String phone = req.phone() != null && !req.phone().trim().isEmpty() ? req.phone().trim() : null;
         String address = req.address() != null && !req.address().trim().isEmpty() ? req.address().trim() : null;
+        AuthService.validateContact(req.fullName().trim(), newEmail, phone);
 
         adminCustomerRepository.updateCustomer(customerId, req.fullName().trim(), phone, newEmail, address);
     }
 
     // Lấy dữ liệu theo bộ lọc để dựng tệp xuất khách hàng.
     public List<CustomerTableItemDto> getAllCustomersForExport(
-            String keyword, String tier, BigDecimal minSpent, BigDecimal maxSpent) {
+            String keyword, String tier, BigDecimal minSpent, BigDecimal maxSpent, Map<String, String> adv) {
         // Xuất tối đa 5000 bản ghi
         PageResponse<CustomerTableItemDto> res = adminCustomerRepository.searchCustomers(
-                keyword, tier, minSpent, maxSpent, 0, 5000);
+                keyword, tier, minSpent, maxSpent, 0, 5000, adv);
         return res.content();
     }
 }

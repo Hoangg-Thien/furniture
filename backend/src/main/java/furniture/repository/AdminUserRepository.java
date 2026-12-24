@@ -1,5 +1,7 @@
 package furniture.repository;
 
+import furniture.util.AdvancedSearch;
+
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -19,6 +21,12 @@ import furniture.model.admin.UserSummaryResponse;
 // SQL tài khoản dùng trong khu quản trị.
 @Repository
 public class AdminUserRepository {
+
+    // Ô tìm kiếm nâng cao của trang (tham số adv_*) → biểu thức SQL cố định.
+    private static final Map<String, AdvancedSearch.Field> ADV_FIELDS = Map.of(
+            "adv_username", AdvancedSearch.text("username"),
+            "adv_createdFrom", AdvancedSearch.from("created_at"),
+            "adv_createdTo", AdvancedSearch.to("created_at"));
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -64,7 +72,7 @@ public class AdminUserRepository {
     }
 
     // Lọc tài khoản theo thông tin tìm kiếm rồi phân trang.
-    public PageResponse<UserSummaryResponse> searchUsers(String keyword, String role, Boolean isActive, int page, int size) {
+    public PageResponse<UserSummaryResponse> searchUsers(String keyword, String role, Boolean isActive, int page, int size, Map<String, String> adv) {
         StringBuilder whereClause = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
 
@@ -83,6 +91,7 @@ public class AdminUserRepository {
             params.add(isActive);
         }
 
+        AdvancedSearch.append(whereClause, params, adv, ADV_FIELDS);
         String countSql = "SELECT COUNT(*) FROM public.users " + whereClause;
         Integer totalCount = jdbcTemplate.queryForObject(countSql, Integer.class, params.toArray());
         long totalElements = totalCount != null ? totalCount : 0L;

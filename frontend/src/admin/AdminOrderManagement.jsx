@@ -33,6 +33,16 @@ import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { canProcessOrders } from '../lib/adminPermissions'
 import { productImageUrl } from '../lib/productImages'
 import AdminConfirmModal from './AdminConfirmModal'
+import AdvancedSearchPanel from './AdvancedSearchPanel'
+
+export const ADV_FIELDS = [
+  { key: 'customer', label: 'Tên người nhận', type: 'text' },
+  { key: 'phone', label: 'Số điện thoại', type: 'text' },
+  { key: 'address', label: 'Địa chỉ giao', type: 'text' },
+  { key: 'staff', label: 'Nhân viên xử lý', type: 'text' },
+  { key: 'voucher', label: 'Mã voucher', type: 'text' },
+  { key: 'total', label: 'Tổng tiền (đ)', type: 'number' },
+]
 
 // Tra cứu và xử lý đơn qua các API quản trị.
 export default function AdminOrderManagement({ currentUser, notificationTarget }) {
@@ -159,6 +169,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
 
   // Fetch orders with pagination & filters
   const latestOrderRequest = useRef(0)
+  const advRef = useRef({})
   // Gửi bộ lọc và trang hiện tại tới API, hỗ trợ làm mới nền khi đang xem danh sách.
   const fetchOrders = async (targetPage = page, targetSize = pageSize, background = false,
     { keyword = searchKeyword, start = fromDate, end = toDate } = {}) => {
@@ -184,6 +195,7 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
       if (end) {
         params.append('toDate', end)
       }
+      Object.entries(advRef.current).forEach(([k, v]) => params.append(k, v))
 
       const res = await fetch(`${baseUrl}/api/admin/orders?${params.toString()}`, { headers: getApiHeaders() })
       if (!res.ok) {
@@ -578,6 +590,8 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
               <span>Xóa Lọc</span>
             </button>
           )}
+
+          <AdvancedSearchPanel fields={ADV_FIELDS} onApply={(values) => { advRef.current = values; fetchOrders(0) }} />
         </div>
       </div>
 
@@ -1091,27 +1105,6 @@ export default function AdminOrderManagement({ currentUser, notificationTarget }
                     <label className="form-label" style={{ margin: 0 }}>
                       Chọn Nhân Viên Phụ Trách <span style={{ color: '#EF4444' }}>*</span>
                     </label>
-                    {currentUser && staffList.length > 0 && (
-                      <button
-                        type="button"
-                        style={{
-                          background: '#F0FDF4',
-                          border: '1px solid #BBF7D0',
-                          color: '#16A34A',
-                          fontSize: '0.78rem',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          padding: '3px 8px',
-                          borderRadius: '4px'
-                        }}
-                        onClick={() => {
-                          const myStaff = staffList.find(s => s.userId === currentUser?.id || s.username === currentUser?.username)
-                          if (myStaff) setSelectedStaffId(myStaff.id)
-                        }}
-                      >
-                        ⚡ Tự nhận đơn này
-                      </button>
-                    )}
                   </div>
                   <select
                     className="form-input"

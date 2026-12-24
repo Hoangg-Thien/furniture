@@ -1,5 +1,7 @@
 package furniture.repository;
 
+import furniture.util.AdvancedSearch;
+
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -22,6 +24,16 @@ import furniture.model.admin.customer.CustomerTableItemDto;
 @Repository
 public class AdminCustomerRepository {
 
+    // Ô tìm kiếm nâng cao của trang (tham số adv_*) → biểu thức SQL cố định.
+    private static final Map<String, AdvancedSearch.Field> ADV_FIELDS = Map.of(
+            "adv_name", AdvancedSearch.text("full_name"),
+            "adv_phone", AdvancedSearch.text("phone"),
+            "adv_email", AdvancedSearch.text("email"),
+            "adv_username", AdvancedSearch.text("username"),
+            "adv_address", AdvancedSearch.text("address"),
+            "adv_ordersMin", AdvancedSearch.min("total_orders"),
+            "adv_ordersMax", AdvancedSearch.max("total_orders"));
+
     private final JdbcTemplate jdbcTemplate;
 
     public AdminCustomerRepository(JdbcTemplate jdbcTemplate) {
@@ -30,7 +42,7 @@ public class AdminCustomerRepository {
 
     // Lọc và phân trang khách sau khi tổng hợp chỉ số đơn hàng theo khách.
     public PageResponse<CustomerTableItemDto> searchCustomers(
-            String keyword, String tier, BigDecimal minSpent, BigDecimal maxSpent, int page, int size) {
+            String keyword, String tier, BigDecimal minSpent, BigDecimal maxSpent, int page, int size, Map<String, String> adv) {
 
         String baseCte = """
                 WITH customer_stats AS (
@@ -89,6 +101,7 @@ public class AdminCustomerRepository {
             params.add(maxSpent);
         }
 
+        AdvancedSearch.append(whereClause, params, adv, ADV_FIELDS);
         String countSql = baseCte + " SELECT COUNT(*) FROM customer_stats " + whereClause;
         Integer totalCount = jdbcTemplate.queryForObject(countSql, Integer.class, params.toArray());
         long totalElements = totalCount != null ? totalCount : 0L;

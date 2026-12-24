@@ -42,8 +42,9 @@ public class AdminUserController {
             @RequestParam(required = false) String role,
             @RequestParam(required = false) Boolean isActive,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        PageResponse<UserSummaryResponse> result = adminUserService.searchUsers(keyword, role, isActive, page, size);
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam Map<String, String> query) {
+        PageResponse<UserSummaryResponse> result = adminUserService.searchUsers(keyword, role, isActive, page, size, query);
         return ResponseEntity.ok(result);
     }
 

@@ -41,8 +41,9 @@ public class AdminSupplierController {
     // GET /api/admin/suppliers — Lấy danh sách nhà cung cấp theo từ khóa.
     @GetMapping
     public ResponseEntity<List<SupplierResponse>> getAllSuppliers(
-            @RequestParam(required = false) String search) {
-        List<SupplierResponse> list = adminSupplierService.getAllSuppliers(search);
+            @RequestParam(required = false) String search,
+            @RequestParam Map<String, String> query) {
+        List<SupplierResponse> list = adminSupplierService.getAllSuppliers(search, query);
         return ResponseEntity.ok(list);
     }
 

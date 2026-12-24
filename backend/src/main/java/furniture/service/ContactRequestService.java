@@ -54,12 +54,12 @@ public class ContactRequestService {
     }
 
     // Lấy danh sách yêu cầu liên hệ cho quản trị viên.
-    public List<ContactRequestDto> getContacts(String status, String search, int limit) {
+    public List<ContactRequestDto> getContacts(String status, String search, int limit, Map<String, String> adv) {
         if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)
                 && !VALID_STATUSES.contains(status.trim().toUpperCase())) {
             throw new IllegalArgumentException("Trạng thái lọc không hợp lệ: " + status);
         }
-        return repository.findAll(status, search, limit);
+        return repository.findAll(status, search, limit, adv);
     }
 
     // Lấy danh sách yêu cầu liên hệ của riêng một khách hàng.

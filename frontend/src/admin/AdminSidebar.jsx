@@ -7,6 +7,7 @@ import {
   MessageSquare,
   Percent,
   Receipt,
+  SearchCheck,
   ShoppingCart,
   Truck,
   UserCheck,
@@ -19,6 +20,7 @@ import { canAccessModule } from '../lib/adminPermissions'
 export const ADMIN_MODULES = [
   // Nhóm 1: Bảng điều khiển (Chỉ Quản trị viên)
   { id: 'dashboard', name: 'Tổng quan', icon: LayoutDashboard, group: 'Không gian làm việc', roles: ['ADMIN'] },
+  { id: 'search', name: 'Tìm kiếm nâng cao', icon: SearchCheck, group: 'Không gian làm việc', roles: ['ADMIN', 'STAFF'] },
   
   // Nhóm 2: Bán Hàng & Đơn Hàng (Cả ADMIN và STAFF)
   { id: 'orders', name: 'Đơn hàng', icon: ShoppingCart, group: 'Bán hàng', doc: '08', roles: ['ADMIN', 'STAFF'] },

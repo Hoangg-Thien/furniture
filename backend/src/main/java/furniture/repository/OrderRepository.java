@@ -297,7 +297,7 @@ public class OrderRepository {
     public List<Map<String, Object>> findOrders(Long customerId) {
         String sql = """
                 SELECT o.id, o.customer_id, to_char(o.order_date, 'YYYY-MM-DD HH24:MI:SS') AS order_date,
-                       o.status, o.total_amount, o.discount_amount, o.discount_label, o.voucher_id, v.code AS voucher_code,
+                       o.status, o.total_amount, o.discount_amount, o.discount_label, o.cancel_reason, o.voucher_id, v.code AS voucher_code,
                        to_char(o.approved_at, 'YYYY-MM-DD"T"HH24:MI:SS') || '+07:00' AS approved_at,
                        COALESCE(o.recipient_name, c.full_name, 'Khách hàng') AS full_name,
                        COALESCE(o.recipient_phone, c.phone, '') AS phone,
@@ -333,7 +333,7 @@ public class OrderRepository {
     public List<Map<String, Object>> findOrderById(Long id) {
         return jdbcTemplate.queryForList("""
                 SELECT o.id, o.customer_id, to_char(o.order_date, 'YYYY-MM-DD HH24:MI:SS') AS order_date,
-                       o.status, o.total_amount, o.discount_amount, o.discount_label, o.voucher_id, v.code AS voucher_code,
+                       o.status, o.total_amount, o.discount_amount, o.discount_label, o.cancel_reason, o.voucher_id, v.code AS voucher_code,
                        to_char(o.approved_at, 'YYYY-MM-DD"T"HH24:MI:SS') || '+07:00' AS approved_at,
                        COALESCE(o.recipient_name, c.full_name, 'Khách hàng') AS full_name,
                        COALESCE(o.recipient_phone, c.phone, '') AS phone,

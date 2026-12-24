@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { adminErrorMessage } from './adminDisplay'
+import AdvancedSearchPanel from './AdvancedSearchPanel'
 import {
   AlertCircle,
   Briefcase,
@@ -29,6 +30,15 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { STAFF_TYPES } from '../lib/adminPermissions'
 
+export const ADV_FIELDS = [
+  { key: 'name', label: 'Họ tên', type: 'text' },
+  { key: 'phone', label: 'Số điện thoại', type: 'text' },
+  { key: 'email', label: 'Email', type: 'text' },
+  { key: 'username', label: 'Tên đăng nhập', type: 'text' },
+  { key: 'address', label: 'Địa chỉ', type: 'text' },
+  { key: 'orders', label: 'Số đơn đã xử lý', type: 'number' },
+]
+
 // Quản lý hồ sơ, loại nhân viên và trạng thái tài khoản liên kết.
 export default function AdminStaffManagement({ currentUser }) {
   const [staffList, setStaffList] = useState([])
@@ -37,6 +47,7 @@ export default function AdminStaffManagement({ currentUser }) {
 
   // Filters & Pagination
   const [searchKeyword, setSearchKeyword] = useState('')
+  const advRef = useRef({})
   const [selectedStatus, setSelectedStatus] = useState('ALL')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(5)
@@ -104,6 +115,7 @@ export default function AdminStaffManagement({ currentUser }) {
       } else if (selectedStatus === 'INACTIVE') {
         params.append('isActive', 'false')
       }
+      Object.entries(advRef.current).forEach(([k, v]) => params.append(k, v))
 
       const res = await fetch(`${baseUrl}/api/admin/staff?${params.toString()}`, {
         headers: getApiHeaders({
@@ -403,6 +415,8 @@ export default function AdminStaffManagement({ currentUser }) {
               Xóa bộ lọc
             </button>
           )}
+
+          <AdvancedSearchPanel fields={ADV_FIELDS} onApply={(values) => { advRef.current = values; loadStaff(0, pageSize) }} />
         </div>
       </div>
 

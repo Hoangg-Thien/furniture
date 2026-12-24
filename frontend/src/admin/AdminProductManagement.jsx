@@ -28,6 +28,15 @@ import {
   Filter
 } from 'lucide-react'
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
+import AdvancedSearchPanel from './AdvancedSearchPanel'
+
+export const ADV_FIELDS = [
+  { key: 'name', label: 'Tên sản phẩm', type: 'text' },
+  { key: 'category', label: 'Danh mục', type: 'text' },
+  { key: 'sku', label: 'Mã SKU', type: 'text' },
+  { key: 'material', label: 'Chất liệu', type: 'text' },
+  { key: 'quantity', label: 'Tồn kho', type: 'number' },
+]
 import { canManageProducts, canEditProductContent } from '../lib/adminPermissions'
 import ProductAuditDialog from './ProductAuditDialog'
 import ProductImportModal from './ProductImportModal'
@@ -42,6 +51,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const advRef = useRef({})
   const productRequest = useRef(null)
 
   // Filters & Pagination
@@ -132,6 +142,7 @@ export default function AdminProductManagement({ currentUser, notificationTarget
       if (status && status !== 'ALL') params.append('status', status)
       if (price.min !== '') params.append('minPrice', price.min)
       if (price.max !== '') params.append('maxPrice', price.max)
+      Object.entries(advRef.current).forEach(([k, v]) => params.append(k, v))
 
       const res = await fetch(`${baseUrl}/api/admin/products?${params.toString()}`, { signal: controller.signal })
       if (!res.ok) {
@@ -764,6 +775,8 @@ export default function AdminProductManagement({ currentUser, notificationTarget
             <RefreshCw size={15} className={loading ? 'spin' : ''} />
             <span>Làm Mới</span>
           </button>
+
+          <AdvancedSearchPanel fields={ADV_FIELDS} onApply={(values) => { advRef.current = values; fetchProducts(0) }} />
         </div>
 
         {/* Active Filter Chips */}

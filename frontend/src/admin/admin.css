@@ -5183,3 +5183,16 @@
 
 
 
+
+/* Tìm kiếm nâng cao (AdvancedSearchPanel) — chiếm trọn một hàng trong thanh lọc */
+.admin-advanced-search { flex: 1 1 100%; width: 100%; display: grid; gap: 12px; padding: 14px; border: 1px solid #e1e6e5; border-radius: 10px; background: #f8faf9; }
+.admin-advanced-search-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+.admin-advanced-search-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: 0.8rem; font-weight: 600; color: #475569; }
+.admin-advanced-search-field .form-input { width: 100%; min-width: 0; }
+.admin-advanced-search-range { display: flex; align-items: center; gap: 6px; }
+/* Ô ngày cần rộng hơn ô số để hiện đủ dd/mm/yyyy. */
+.admin-advanced-search-range input[type='date'] { padding-inline: 10px; }
+@media (min-width: 768px) { .admin-advanced-search-field:has(input[type='date']) { grid-column: span 2; max-width: 360px; } }
+.admin-advanced-search-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.admin-advanced-search-match { display: flex; flex-wrap: wrap; gap: 14px; margin-right: auto; font-size: 0.85rem; }
+.admin-advanced-search-match label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }

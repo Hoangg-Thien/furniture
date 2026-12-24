@@ -75,9 +75,9 @@ class AdminInvoiceServiceTest {
                         "VIP10", 1L, "Hoàng Minh Đức")
         );
         PageResponse<InvoiceSummaryDto> page = new PageResponse<>(mockList, 0, 10, 1L, 1);
-        when(adminInvoiceRepository.findInvoices(null, "ALL", "ALL", null, null, 0, 10)).thenReturn(page);
+        when(adminInvoiceRepository.findInvoices(null, "ALL", "ALL", null, null, 0, 10, null)).thenReturn(page);
 
-        PageResponse<InvoiceSummaryDto> res = adminInvoiceService.getInvoices(null, "ALL", "ALL", null, null, 0, 10);
+        PageResponse<InvoiceSummaryDto> res = adminInvoiceService.getInvoices(null, "ALL", "ALL", null, null, 0, 10, null);
         assertNotNull(res);
         assertEquals(1, res.content().size());
         assertEquals("HD-20261027-001", res.content().get(0).invoiceCode());

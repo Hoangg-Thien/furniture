@@ -46,9 +46,10 @@ public class AdminOrderController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam Map<String, String> query) {
 
-        PageResponse<OrderSummaryDto> result = adminOrderService.getOrders(search, status, fromDate, toDate, page, size);
+        PageResponse<OrderSummaryDto> result = adminOrderService.getOrders(search, status, fromDate, toDate, page, size, query);
         return ResponseEntity.ok(result);
     }
 

@@ -15,6 +15,15 @@ import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { formatNotificationTime } from '../lib/notifications'
 import { adminErrorMessage } from './adminDisplay'
 import { toastEvents } from './AdminToastContainer'
+import AdvancedSearchPanel from './AdvancedSearchPanel'
+
+export const ADV_FIELDS = [
+  { key: 'name', label: 'Họ tên', type: 'text' },
+  { key: 'phone', label: 'Số điện thoại', type: 'text' },
+  { key: 'email', label: 'Email', type: 'text' },
+  { key: 'message', label: 'Nội dung', type: 'text' },
+  { key: 'created', label: 'Ngày gửi', type: 'date' },
+]
 
 const STATUS_META = {
   PENDING: { label: 'Chờ xử lý', bg: '#fff4df', color: '#92400e', border: '#fcd34d' },
@@ -38,13 +47,14 @@ export default function AdminContactManagement({ notificationTarget }) {
   const [saveError, setSaveError] = useState('')
 
   const handledTargetRef = useRef(null)
+  const advRef = useRef({})
 
   const fetchContacts = useCallback(async (status = statusFilter, search = searchKeyword) => {
     setLoading(true)
     setError('')
     try {
       const baseUrl = getApiBaseUrl()
-      const params = new URLSearchParams()
+      const params = new URLSearchParams(advRef.current)
       if (status && status !== 'ALL') params.set('status', status)
       if (search && search.trim()) params.set('search', search.trim())
       const query = params.toString() ? `?${params.toString()}` : ''
@@ -214,6 +224,7 @@ export default function AdminContactManagement({ notificationTarget }) {
             Xóa tìm kiếm
           </button>
         )}
+        <AdvancedSearchPanel fields={ADV_FIELDS} onApply={(values) => { advRef.current = values; fetchContacts(statusFilter, searchKeyword) }} />
       </div>
 
       {/* Bảng danh sách */}

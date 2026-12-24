@@ -27,8 +27,8 @@ public class AdminStaffService {
     }
 
     // Lấy danh sách nhân viên theo tìm kiếm, trạng thái và phân trang.
-    public PageResponse<StaffSummaryDto> searchStaff(String keyword, Boolean isActive, int page, int size) {
-        return adminStaffRepository.searchStaff(keyword, isActive, page, size);
+    public PageResponse<StaffSummaryDto> searchStaff(String keyword, Boolean isActive, int page, int size, Map<String, String> adv) {
+        return adminStaffRepository.searchStaff(keyword, isActive, page, size, adv);
     }
 
     // Tạo tài khoản với vai trò nhân viên cùng hồ sơ công việc tương ứng.

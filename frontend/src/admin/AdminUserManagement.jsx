@@ -1,4 +1,4 @@
-import { useState, useEffect, useTransition } from 'react'
+import { useState, useEffect, useRef, useTransition } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
@@ -22,6 +22,13 @@ import {
 import { getApiBaseUrl, getApiHeaders } from '../lib/apiConfig'
 import { adminErrorMessage, accountRoleLabel } from './adminDisplay'
 
+import AdvancedSearchPanel from './AdvancedSearchPanel'
+
+export const ADV_FIELDS = [
+  { key: 'username', label: 'Tên đăng nhập', type: 'text' },
+  { key: 'created', label: 'Ngày tạo', type: 'date' },
+]
+
 // Quản lý tài khoản đăng nhập, trạng thái và đặt lại mật khẩu.
 export default function AdminUserManagement({ currentUser }) {
   const [users, setUsers] = useState([])
@@ -30,6 +37,7 @@ export default function AdminUserManagement({ currentUser }) {
 
   // Filters & Pagination
   const [searchKeyword, setSearchKeyword] = useState('')
+  const advRef = useRef({})
   const [selectedRole, setSelectedRole] = useState('ALL')
   const [selectedStatus, setSelectedStatus] = useState('ALL')
   const [page, setPage] = useState(0)
@@ -93,6 +101,7 @@ export default function AdminUserManagement({ currentUser }) {
       } else if (selectedStatus === 'INACTIVE') {
         params.append('isActive', 'false')
       }
+      Object.entries(advRef.current).forEach(([k, v]) => params.append(k, v))
 
       const res = await fetch(`${baseUrl}/api/admin/users?${params.toString()}`, {
         headers: getApiHeaders({
@@ -380,6 +389,8 @@ export default function AdminUserManagement({ currentUser }) {
               <option value="INACTIVE">Đã bị tạm khóa</option>
             </select>
           </div>
+
+          <AdvancedSearchPanel fields={ADV_FIELDS} onApply={(values) => { advRef.current = values; loadUsers(0, pageSize) }} />
         </div>
       </div>
 

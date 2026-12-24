@@ -134,6 +134,27 @@ class AdminStatisticsRepositoryTest {
     }
 
     @Test
+    void voucherDiscountTotalSkipsCancelledOrdersButKeepsUnusedVouchers() {
+        jdbc.execute("CREATE TABLE promotion_programs (id BIGINT PRIMARY KEY, name VARCHAR(100))");
+        jdbc.execute("CREATE TABLE vouchers (id BIGINT PRIMARY KEY, code VARCHAR(30), promotion_program_id BIGINT, discount_percent NUMERIC(5,2), used_quantity INT, quantity INT)");
+        jdbc.execute("ALTER TABLE orders ADD COLUMN voucher_id BIGINT");
+        jdbc.execute("ALTER TABLE orders ADD COLUMN discount_amount NUMERIC(15,2)");
+        jdbc.execute("ALTER TABLE invoices ADD COLUMN order_id BIGINT");
+        jdbc.execute("ALTER TABLE invoices ADD COLUMN discount_amount NUMERIC(15,2)");
+        jdbc.execute("ALTER TABLE invoices ADD COLUMN voucher_discount NUMERIC(15,2)");
+        jdbc.execute("INSERT INTO promotion_programs VALUES (1, 'Khai trương')");
+        jdbc.execute("INSERT INTO vouchers VALUES (1, 'USED', 1, 10, 2, 10), (2, 'UNUSED', 1, 5, 0, 10)");
+        // Đơn 1 có hóa đơn, đơn 2 chưa có hóa đơn, đơn 3 đã hủy nên không được tính.
+        jdbc.execute("UPDATE orders SET voucher_id = 1, discount_amount = 70 WHERE id IN (1, 2, 3)");
+        jdbc.execute("INSERT INTO invoices VALUES (0, 'PAID', '2026-11-10 12:00:00', 1, 10, 20)");
+        var report = repository.getVoucherEfficiency();
+        assertEquals(2, report.size());
+        assertEquals("USED", report.getFirst().voucherCode());
+        assertEquals(0, new BigDecimal("100").compareTo(report.getFirst().totalDiscountGiven()));
+        assertEquals(0, report.get(1).totalDiscountGiven().signum());
+    }
+
+    @Test
     void trendUsesSamePaymentAndImportBoundariesAsOverview() {
         var points = repository.getDailyRevenueTrend(day, day);
         assertEquals(1, points.size());

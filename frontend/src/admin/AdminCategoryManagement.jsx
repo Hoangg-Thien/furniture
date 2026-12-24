@@ -21,6 +21,15 @@ import {
 } from 'lucide-react'
 import { getApiBaseUrl } from '../lib/apiConfig'
 
+import AdvancedSearchPanel from './AdvancedSearchPanel'
+import { matchesAdvanced } from './advancedSearch'
+
+export const ADV_FIELDS = [
+  { key: 'name', label: 'Tên danh mục', type: 'text', get: c => c.name },
+  { key: 'description', label: 'Mô tả', type: 'text', get: c => c.description },
+  { key: 'products', label: 'Số sản phẩm', type: 'number', get: c => c.productCount },
+]
+
 // Hiện danh mục nội thất cùng số liệu sản phẩm và thao tác quản trị.
 export default function AdminCategoryManagement() {
   const [categories, setCategories] = useState([])
@@ -271,13 +280,15 @@ export default function AdminCategoryManagement() {
     return { total, activeCount, hiddenCount, totalProducts }
   }, [categories])
 
+  const [adv, setAdv] = useState({})
   const filteredCategories = useMemo(() => {
     const keyword = searchKeyword.trim().toLocaleLowerCase('vi')
     return categories.filter(cat =>
       `${cat.name} ${cat.description || ''}`.toLocaleLowerCase('vi').includes(keyword) &&
-      (selectedStatus === 'ALL' || (selectedStatus === 'ACTIVE' ? cat.isActive !== false : cat.isActive === false))
+      (selectedStatus === 'ALL' || (selectedStatus === 'ACTIVE' ? cat.isActive !== false : cat.isActive === false)) &&
+      matchesAdvanced(cat, adv, ADV_FIELDS)
     )
-  }, [categories, searchKeyword, selectedStatus])
+  }, [categories, searchKeyword, selectedStatus, adv])
   const hasFilters = Boolean(searchKeyword.trim() || selectedStatus !== 'ALL')
   const initialLoading = loading && categories.length === 0
 
@@ -411,6 +422,8 @@ export default function AdminCategoryManagement() {
               <span>Làm mới</span>
             </button>
           </div>
+
+          <AdvancedSearchPanel fields={ADV_FIELDS} onApply={setAdv} />
         </div>
 
         {error && (

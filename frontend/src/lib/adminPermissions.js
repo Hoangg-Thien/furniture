@@ -5,10 +5,10 @@ export const STAFF_TYPES = {
 }
 
 const modules = {
-  ADMIN: ['dashboard', 'orders', 'invoices', 'customers', 'products', 'suppliers', 'users', 'staff', 'categories', 'promotions', 'reports', 'contacts'],
-  SALES: ['orders', 'invoices', 'customers', 'products', 'promotions'],
-  WAREHOUSE: ['suppliers', 'products', 'orders'],
-  CONTENT: ['products'],
+  ADMIN: ['dashboard', 'orders', 'invoices', 'customers', 'products', 'suppliers', 'users', 'staff', 'categories', 'promotions', 'reports', 'contacts', 'search'],
+  SALES: ['orders', 'invoices', 'customers', 'products', 'promotions', 'search'],
+  WAREHOUSE: ['suppliers', 'products', 'orders', 'search'],
+  CONTENT: ['products', 'search'],
 }
 
 // Lấy các mục quản trị hiển thị theo vai trò và loại công việc.

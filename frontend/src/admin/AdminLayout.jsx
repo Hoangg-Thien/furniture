@@ -14,6 +14,7 @@ import AdminOrderManagement from './AdminOrderManagement'
 import AdminInvoiceManagement from './AdminInvoiceManagement'
 import AdminReportsManagement from './AdminReportsManagement'
 import AdminContactManagement from './AdminContactManagement'
+import AdminAdvancedSearch from './AdminAdvancedSearch'
 import AdminModulePlaceholder from './AdminModulePlaceholder'
 import AdminToastContainer from './AdminToastContainer'
 import AdminGlobalSearchModal from './AdminGlobalSearchModal'
@@ -285,6 +286,8 @@ function AdminWorkspace({ currentUser, onLogout, onBackToStore }) {
             ) : (
               <AdminReportsManagement currentUser={currentUser} />
             )
+          ) : activeModule === 'search' ? (
+            <AdminAdvancedSearch currentUser={currentUser} onNavigateModule={handleSelectModule} />
           ) : activeModule === 'contacts' ? (
             isStaff ? (
               <AccessDeniedView onGoBack={() => handleSelectModule('orders')} />

@@ -404,6 +404,11 @@ export default function MyOrdersPage({
                       <span className="shopee-delivery-note">
                         Thanh toán khi nhận hàng (COD)
                       </span>
+                      {order.status === 'CANCELLED' && order.cancel_reason && (
+                        <span className="shopee-delivery-note">
+                          Lý do hủy: <strong>{order.cancel_reason}</strong>
+                        </span>
+                      )}
                     </div>
 
                     <div className="shopee-footer-total-group">

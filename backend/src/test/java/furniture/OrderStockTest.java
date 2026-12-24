@@ -716,9 +716,10 @@ class OrderStockTest {
     @Test
     void adminCancellationAlsoRestoresStockOnlyOnce() {
         Long id = buy(item(1, 3)).orderId();
-        transaction.executeWithoutResult(tx -> admin.cancelOrder(id, new CancelOrderRequest("Customer changed mind")));
+        transaction.executeWithoutResult(tx -> admin.cancelOrder(id, new CancelOrderRequest("  Customer changed mind ")));
         assertFalse(cancel(id));
         assertEquals(10, stock(1));
+        assertEquals("Customer changed mind", jdbc.queryForObject("SELECT cancel_reason FROM orders WHERE id = ?", String.class, id));
     }
 
     @Test

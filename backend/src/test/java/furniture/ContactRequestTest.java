@@ -89,11 +89,11 @@ class ContactRequestTest {
         assertEquals("admin01", updated.handledByUsername());
         assertNotNull(updated.handledAt());
 
-        List<ContactRequestDto> pendingOnly = service.getContacts("PENDING", null, 50);
+        List<ContactRequestDto> pendingOnly = service.getContacts("PENDING", null, 50, null);
         assertEquals(1, pendingOnly.size());
         assertEquals(member.id(), pendingOnly.get(0).id());
 
-        List<ContactRequestDto> searched = service.getContacts("ALL", "bàn ăn", 50);
+        List<ContactRequestDto> searched = service.getContacts("ALL", "bàn ăn", 50, null);
         assertEquals(1, searched.size());
         assertEquals(guest.id(), searched.get(0).id());
     }

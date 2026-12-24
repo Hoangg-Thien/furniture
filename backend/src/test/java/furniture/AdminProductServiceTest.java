@@ -92,9 +92,9 @@ class AdminProductServiceTest {
         );
         PageResponse<ProductSummaryDto> mockPage = new PageResponse<>(items, 0, 10, 2, 1);
 
-        when(adminProductRepository.searchProducts(null, null, null, null, null, null, 0, 10)).thenReturn(mockPage);
+        when(adminProductRepository.searchProducts(null, null, null, null, null, null, 0, 10, null)).thenReturn(mockPage);
 
-        PageResponse<ProductSummaryDto> result = adminProductService.searchProducts(null, null, null, null, null, null, 0, 10);
+        PageResponse<ProductSummaryDto> result = adminProductService.searchProducts(null, null, null, null, null, null, 0, 10, null);
 
         assertEquals(2, result.content().size());
         assertEquals("Sofa Da Bò Ý", result.content().get(0).name());
@@ -105,7 +105,7 @@ class AdminProductServiceTest {
     @DisplayName("TC01b - Giá từ lớn hơn giá đến thì báo lỗi, không truy vấn")
     void searchProducts_RejectsInvertedPriceRange() {
         assertThrows(IllegalArgumentException.class, () -> adminProductService.searchProducts(
-                null, null, null, null, new BigDecimal("500"), new BigDecimal("100"), 0, 10));
+                null, null, null, null, new BigDecimal("500"), new BigDecimal("100"), 0, 10, null));
     }
 
     @Test

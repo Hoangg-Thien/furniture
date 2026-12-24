@@ -30,6 +30,14 @@ import { productImageUrl } from '../lib/productImages'
 import { formatProductUnit } from '../lib/productUnits.js'
 import './AdminInvoiceManagement.css'
 import { adminErrorMessage, orderStatusLabel } from './adminDisplay'
+import AdvancedSearchPanel from './AdvancedSearchPanel'
+
+export const ADV_FIELDS = [
+  { key: 'code', label: 'Mã hóa đơn', type: 'text' },
+  { key: 'customer', label: 'Tên khách', type: 'text' },
+  { key: 'phone', label: 'Số điện thoại', type: 'text' },
+  { key: 'total', label: 'Thành tiền (đ)', type: 'number' },
+]
 
 const paymentStatuses = {
   PAID: { label: 'Đã thanh toán', tone: 'success' },
@@ -94,6 +102,7 @@ export default function AdminInvoiceManagement({ currentUser }) {
   const [quickPinned, setQuickPinned] = useState(false)
   // Ẩn bảng chi tiết cho tới khi admin rê chuột, bấm hoặc nhấn Enter vào một hóa đơn.
   const [quickClosed, setQuickClosed] = useState(true)
+  const advRef = useRef({})
   const quickRowRef = useRef(null)
   const quickPanelRef = useRef(null)
   const quickTimer = useRef(null)
@@ -223,6 +232,7 @@ export default function AdminInvoiceManagement({ currentUser }) {
       if (selectedStatus && selectedStatus !== 'ALL') params.append('paymentStatus', selectedStatus)
       if (fromDate) params.append('fromDate', fromDate)
       if (toDate) params.append('toDate', toDate)
+      Object.entries(advRef.current).forEach(([k, v]) => params.append(k, v))
       params.append('page', page)
       params.append('size', pageSize)
 
@@ -698,6 +708,8 @@ export default function AdminInvoiceManagement({ currentUser }) {
               <span>Xóa Lọc</span>
             </button>
           )}
+
+          <AdvancedSearchPanel fields={ADV_FIELDS} onApply={(values) => { advRef.current = values; if (page === 0) fetchInvoices(); else setPage(0) }} />
         </div>
 
         {/* Active Filter Chips */}

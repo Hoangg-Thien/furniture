@@ -52,7 +52,8 @@ public class AdminProductController {
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam Map<String, String> query) {
 
         Boolean isActive = null;
         if ("ACTIVE".equalsIgnoreCase(status)) {
@@ -63,7 +64,7 @@ public class AdminProductController {
 
         try {
             PageResponse<ProductSummaryDto> response = adminProductService.searchProducts(
-                    categoryId, search, lowStock, isActive, minPrice, maxPrice, page, size
+                    categoryId, search, lowStock, isActive, minPrice, maxPrice, page, size, query
             );
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException e) {

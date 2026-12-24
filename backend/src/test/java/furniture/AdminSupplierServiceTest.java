@@ -49,9 +49,9 @@ class AdminSupplierServiceTest {
                 new SupplierResponse(1L, "Công ty Gỗ Trường Thành", "02838000001", "sales@gotruongthanh.example.com", "Bình Dương", 2L, new BigDecimal("45000000")),
                 new SupplierResponse(2L, "Xưởng Sofa Hoàng Gia", "02838000002", "sales@sofahoanggia.example.com", "TP.HCM", 3L, new BigDecimal("85000000"))
         );
-        when(adminSupplierRepository.findAllWithReceiptCount("Gỗ")).thenReturn(mockData);
+        when(adminSupplierRepository.findAllWithReceiptCount("Gỗ", null)).thenReturn(mockData);
 
-        List<SupplierResponse> result = adminSupplierService.getAllSuppliers("Gỗ");
+        List<SupplierResponse> result = adminSupplierService.getAllSuppliers("Gỗ", null);
 
         assertEquals(2, result.size());
         assertEquals("Công ty Gỗ Trường Thành", result.get(0).name());
